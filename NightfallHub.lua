@@ -602,7 +602,7 @@ local function tryLearn(track)
     Config.OneShotAnimationIds[id] = true
     saveLearned()
 
-    NotifyFn("One Shot aprendido: " .. animation.Name)
+    NotifyFn("One Shot learned: " .. animation.Name)
 end
 --
 
@@ -621,8 +621,8 @@ function OneShotTools.measure(seconds)
     end
 
     OneShotTools.Running = true
-    NotifyFn("Midiendo " .. seconds .. " s: usa tus habilidades una por una.")
-    print("===== MEDIR ANIMACIONES DE CHANCE =====")
+    NotifyFn("Measuring for " .. seconds .. " s: use your abilities one by one.")
+    print("===== CHANCE ANIMATION MEASUREMENT =====")
 
     task.spawn(function()
         local seen = {}
@@ -658,7 +658,7 @@ function OneShotTools.measure(seconds)
                                 or track.Name
 
                             print(string.format(
-                                "%s | %.2f s | %s | %s | bucle: %s | cuenta como One Shot: %s",
+                                "%s | %.2f s | %s | %s | loop: %s | counts as One Shot: %s",
                                 name, track.Length,
                                 animation and animation.AnimationId or "?",
                                 tostring(track.Priority),
@@ -676,8 +676,8 @@ function OneShotTools.measure(seconds)
             task.wait()
         end
 
-        print("===== FIN DE LA MEDICION =====")
-        NotifyFn("Medicion terminada. Mira la consola.")
+        print("===== END OF MEASUREMENT =====")
+        NotifyFn("Measurement finished. Check the console.")
         OneShotTools.Running = false
     end)
 end
@@ -694,7 +694,7 @@ function OneShotTools.clear()
     end
 
     saveLearned()
-    NotifyFn("One Shot aprendidos borrados.")
+    NotifyFn("Learned One Shots cleared.")
 end
 --
 
@@ -717,7 +717,7 @@ function OneShotTools.heal(track)
         Config.OneShotAnimationIds[id] = nil
         saveLearned()
 
-        print("[Chance] One Shot guardado por error borrado: " .. id
+        print("[Chance] One Shot saved by mistake, deleted: " .. id
             .. string.format(" (%.2f s)", length))
     end
 end
@@ -1357,7 +1357,7 @@ local function updateGenESP(model, data, myRoot)
     data.Label.TextColor3 = color
     data.Label.TextSize = GenSettings.TextSize
 
-    local text = "Generador"
+    local text = "Generator"
 
     if GenSettings.ShowProgress and progress then
         text = text .. " " .. progress .. "%"
@@ -1446,7 +1446,7 @@ local ItemSettings = {
 }
 
 local ItemLabels = {
-    Medkit = "Botiquin",
+    Medkit = "Medkit",
     Cola = "Bloxy Cola",
 }
 
@@ -1775,8 +1775,8 @@ local EventSettings = {
 }
 
 local EventLabels = {
-    Plant = "Planta de Azure",
-    Gift = "Regalo",
+    Plant = "Azure Plant",
+    Gift = "Gift",
 }
 
 local function eventNameMatches(name, keywords)
@@ -2109,7 +2109,7 @@ local function readRadiusFrom(inst)
             and value >= 3
             and value <= 300
             and eventNameMatches(name, RangeKeywords) then
-            return value, "atributo " .. inst.Name .. "." .. name
+            return value, "attribute " .. inst.Name .. "." .. name
         end
     end
 
@@ -2155,7 +2155,7 @@ local function getRealRadius(object, root)
             and d.Value >= 3
             and d.Value <= 300
             and eventNameMatches(d.Name, RangeKeywords) then
-            return d.Value, "valor " .. d.Name
+            return d.Value, "value " .. d.Name
         end
 
         local r, source = readRadiusFrom(d)
@@ -2166,7 +2166,7 @@ local function getRealRadius(object, root)
 
         if d:IsA("BasePart")
             and eventNameMatches(d.Name, RangeKeywords) then
-            return math.max(d.Size.X, d.Size.Z) / 2, "parte " .. d.Name
+            return math.max(d.Size.X, d.Size.Z) / 2, "part " .. d.Name
         end
     end
 
@@ -2520,7 +2520,7 @@ local function updateEventESP(object, data, myRoot)
     if data.Kind == "Plant" then
         local radius = getRingRadius(data)
         local mode = (data.RealRadius and EventSettings.AutoRadius)
-            and " (real " or " (manual "
+            and " (auto " or " (manual "
 
         text = data.Name .. mode
             .. tostring(math.floor(radius * 10 + 0.5) / 10) .. ")"
@@ -2842,13 +2842,13 @@ local function measurePlantRange()
     end
 
     if not best then
-        NotifyFn("No hay plantas de Azure detectadas.")
+        NotifyFn("No Azure plants detected.")
         return nil
     end
 
     bestDistance = math.floor(bestDistance * 10 + 0.5) / 10
 
-    NotifyFn("Radio medido: " .. bestDistance .. " studs.")
+    NotifyFn("Measured radius: " .. bestDistance .. " studs.")
 
     return bestDistance
 end
@@ -2964,7 +2964,7 @@ end
 
 local function setCustomStamina(value)
     if value and not getSprintModule() then
-        NotifyFn("No se encontro el modulo de estamina.")
+        NotifyFn("Stamina module not found.")
     end
 
     StaminaSettings.Custom = value
@@ -2981,7 +2981,7 @@ end
 
 local function setInfiniteStamina(value)
     if value and not getSprintModule() then
-        NotifyFn("No se encontro el modulo de estamina.")
+        NotifyFn("Stamina module not found.")
     end
 
     StaminaSettings.Infinite = value
@@ -3014,7 +3014,7 @@ local success, Library = pcall(function()
 end)
 
 if not success or not Library then
-    warn("NIGHTFALL HUB: No se pudo cargar Obsidian.")
+    warn("NIGHTFALL HUB: Could not load Obsidian.")
     return
 end
 --
@@ -3220,7 +3220,7 @@ end
 -- datos del script (cambia aqui la version y el Discord)
 local ScriptInfo = {
     Name = "NIGHTFALL HUB",
-    Version = "0.1",
+    Version = "0.2",
     Discord = "https://discord.gg/PMenzWWF6r",
 
     -- Bug fixes (en ingles). Se agregan SOLO cuando un bug ya esta arreglado.
@@ -3246,14 +3246,14 @@ do
 
     local AboutBox = HomeTab:AddLeftGroupbox(ScriptInfo.Name, "moon")
 
-    AboutBox:AddLabel("Bienvenido a " .. ScriptInfo.Name .. ".", true)
+    AboutBox:AddLabel("Welcome to " .. ScriptInfo.Name .. ".", true)
     AboutBox:AddLabel("Version " .. ScriptInfo.Version .. " | Forsaken", true)
-    AboutBox:AddLabel("Survivors, Killers, ESP y Estamina en un solo menu.", true)
+    AboutBox:AddLabel("Survivors, Killers, ESP and Stamina in a single menu.", true)
 
     local DiscordBox = HomeTab:AddRightGroupbox("Discord", "message-circle")
 
     DiscordBox:AddLabel(
-        "Unete a nuestro Discord para noticias, eventos y soporte.",
+        "Join our Discord for news, events and support.",
         true
     )
     DiscordBox:AddLabel(ScriptInfo.Discord, true)
@@ -3264,9 +3264,9 @@ do
         Func = function()
             if setclipboard then
                 pcall(setclipboard, ScriptInfo.Discord)
-                NotifyFn("Invitacion de Discord copiada.")
+                NotifyFn("Discord invite copied.")
             else
-                NotifyFn("Tu executor no puede copiar. Copia el link a mano.")
+                NotifyFn("Your executor can't copy. Copy the link manually.")
             end
         end,
     })
@@ -3281,16 +3281,14 @@ do
 
     local NewBox = UpdatesTab:AddLeftGroupbox("Version " .. ScriptInfo.Version, "sparkles")
 
-    NewBox:AddLabel("Lanzamiento inicial de " .. ScriptInfo.Name .. ".", true)
-    NewBox:AddLabel("Survivors: Chance (Perfect Shot: apunta al killer cuando usas One Shot).", true)
-    NewBox:AddLabel("Perfect Shot aprende solo el One Shot de cada skin de Chance.", true)
-    NewBox:AddLabel("Killers: Killer Lock con boton flotante.", true)
-    NewBox:AddLabel("ESP: jugadores, generadores, items y regalos.", true)
-    NewBox:AddLabel("Estamina: infinita y personalizada.", true)
+    NewBox:AddLabel("Survivors: Shedletsky (Slash Aimlock and Auto Slash).", true)
+    NewBox:AddLabel("Farm: new tab with Gift Farm and its settings.", true)
+    NewBox:AddLabel("ESP: Medkits, Bloxy Colas and Gifts now use the ESP [..] naming.", true)
+    NewBox:AddLabel("The whole menu is now in English.", true)
 
-    local NextBox = UpdatesTab:AddRightGroupbox("Coming in v0.2", "clock")
+    local NextBox = UpdatesTab:AddRightGroupbox("Coming in v0.3", "clock")
 
-    NextBox:AddLabel("Cambio de idioma: English, Espanol y mas.", true)
+    NextBox:AddLabel("Language switch: English, Spanish and more.", true)
 
     local FixBox = UpdatesTab:AddRightGroupbox("Bug Fixes", "wrench")
 
@@ -3341,7 +3339,7 @@ do
 
 MainGroup:AddToggle("AutoOneShot", {
     Text = "Perfect Shot",
-    Tooltip = "Al usar One Shot, tu cuerpo apunta al killer mientras dura la animacion. Tu disparas, el script apunta.",
+    Tooltip = "When you use One Shot, your body aims at the killer for the whole animation. You shoot, the script aims.",
     Default = false,
 
     Callback = function(Value)
@@ -3351,7 +3349,7 @@ MainGroup:AddToggle("AutoOneShot", {
 
 MainGroup:AddToggle("LearnOneShot", {
     Text = "Skin Scanner",
-    Tooltip = "Aprende solo la animacion del One Shot de cada skin de Chance cuando lo usas. Se guarda y no hay que pegar IDs. Viene activado.",
+    Tooltip = "Automatically learns the One Shot animation of each Chance skin when you use it. It is saved, so no need to paste IDs. Enabled by default.",
     Default = Config.LearnEnabled,
 
     Callback = function(Value)
@@ -3361,7 +3359,7 @@ MainGroup:AddToggle("LearnOneShot", {
 
 MainGroup:AddSlider("OneShotMinLength", {
     Text = "One Shot Time [Min]",
-    Tooltip = "Las animaciones mas cortas (Coin Flip, Hat Fix) se ignoran.",
+    Tooltip = "Shorter animations (Coin Flip, Hat Fix) are ignored.",
     Default = Config.OneShotMinLength,
     Min = 0.2,
     Max = 3,
@@ -3374,7 +3372,7 @@ MainGroup:AddSlider("OneShotMinLength", {
 
 MainGroup:AddSlider("OneShotMaxLength", {
     Text = "One Shot Time [Max]",
-    Tooltip = "Las animaciones mas largas (Hat Fix, Coin Flip) se ignoran.",
+    Tooltip = "Longer animations (Hat Fix, Coin Flip) are ignored.",
     Default = Config.OneShotMaxLength,
     Min = 0.5,
     Max = 3,
@@ -3623,7 +3621,7 @@ MainGroup:AddSlider("AccelFactor", {
                 if humanoid then
                     humanoid.AutoRotate = true
                 end
-                dbg("lock terminado")
+                dbg("lock finished")
             end
         end
 
@@ -3636,7 +3634,7 @@ MainGroup:AddSlider("AccelFactor", {
             lastTrigger = now
 
             lockUntil = now + ShedConfig.LockTime
-            dbg("lock activado:", reason)
+            dbg("lock activated:", reason)
 
             if not ShedState.Locked then
                 setLocked(true)
@@ -3755,7 +3753,7 @@ MainGroup:AddSlider("AccelFactor", {
                 add(d)
             end
 
-            dbg("textos dentro del Slash:", #cooldownLabels)
+            dbg("texts inside Slash:", #cooldownLabels)
         end
 
         -- segundos de cooldown si hay uno visible (solo cuenta un numero, con "s" opcional)
@@ -3803,7 +3801,7 @@ MainGroup:AddSlider("AccelFactor", {
                 lastValue = nil
                 lastCooling = nil
                 buildCooldownLabels()
-                dbg("Slash:", raw:GetFullName(), "| contenedor:", container:GetFullName())
+                dbg("Slash:", raw:GetFullName(), "| container:", container:GetFullName())
             end
         end
 
@@ -3915,7 +3913,7 @@ MainGroup:AddSlider("AccelFactor", {
             -- el aviso solo sale si ya estas en partida, vivo, y llevas unos segundos sin que aparezca el boton
             if playing and not slashRaw and not warnedMissing and now - roundStart > 6 then
                 warnedMissing = true
-                notify("No encontre el boton de Slash. ¿Estas jugando Shedletsky?")
+                notify("Slash button not found. Are you playing Shedletsky?")
             end
 
             if not slashRaw then return end
@@ -3985,14 +3983,14 @@ MainGroup:AddSlider("AccelFactor", {
                     for _, object in ipairs(playerGui:GetGuiObjectsAtPosition(position.X, position.Y)) do
                         local path = object:GetFullName()
                         if string.find(string.lower(path), "ability", 1, true) then
-                            dbg("toque sobre:", path)
+                            dbg("touch on:", path)
                         end
                     end
                 end
             end
 
             if touchedSlash(position) and not cooldownLeft() and inRound() then
-                triggerLock("boton", 1)
+                triggerLock("button", 1)
             end
         end
 
@@ -4866,7 +4864,7 @@ local Target = Tab:AddRightGroupbox("Targeting")
 
 Main:AddToggle("KL_Master", {
     Text = "Killer Aimlock",
-    Tooltip = "Al activarlo aparece el boton flotante. Apagar el boton NO apaga este interruptor.",
+    Tooltip = "Turning it on shows the floating button. Turning the button off does NOT turn this switch off.",
     Default = false,
     Callback = function(Value)
         setMaster(Value)
@@ -4875,7 +4873,7 @@ Main:AddToggle("KL_Master", {
 
 Main:AddToggle("KL_UseButton", {
     Text = "Aimlock Button",
-    Tooltip = "Apagado: el lock corre siempre que Killer Lock este activo.",
+    Tooltip = "Off: the lock runs whenever Killer Lock is on.",
     Default = true,
     Callback = function(Value)
         Settings.UseButton = Value
@@ -4885,7 +4883,7 @@ Main:AddToggle("KL_UseButton", {
 
 Main:AddToggle("KL_BodyLock", {
     Text = "Aimlock [Body]",
-    Tooltip = "Gira tu cuerpo hacia el survivor.",
+    Tooltip = "Turns your body toward the survivor.",
     Default = true,
     Callback = function(Value)
         Settings.BodyLock = Value
@@ -4895,7 +4893,7 @@ Main:AddToggle("KL_BodyLock", {
 
 Main:AddToggle("KL_CamLock", {
     Text = "Aimlock [Camera]",
-    Tooltip = "Apunta tu camara al survivor.",
+    Tooltip = "Aims your camera at the survivor.",
     Default = true,
     Callback = function(Value)
         Settings.CamLock = Value
@@ -4993,7 +4991,7 @@ Main:AddSlider("KL_Prediction", {
 
 Main:AddToggle("KL_PingComp", {
     Text = "Ping Fix",
-    Tooltip = "Suma al adelanto un porcentaje de tu ping actual.",
+    Tooltip = "Adds a percentage of your current ping to the lead.",
     Default = true,
     Callback = function(Value)
         Settings.PingComp = Value
@@ -5069,7 +5067,7 @@ end)
 end)
 
 if not killersOk then
-    warn("[KILLERS] Error al cargar la pestana:", killersErr)
+    warn("[KILLERS] Error loading tab:", killersErr)
 end
 
 --==================================================
@@ -5083,7 +5081,7 @@ local ESPStyle = ESPTab:AddLeftGroupbox("Style")
 
 ESPMain:AddToggle("ESPEnabled", {
     Text = "ESP",
-    Tooltip = "Funciona aparte del Body Lock y del Aimlock.",
+    Tooltip = "Works separately from Body Lock and Aimlock.",
     Default = false,
 
     Callback = function(Value)
@@ -5111,7 +5109,7 @@ ESPMain:AddToggle("ESPSurvivors", {
 
 ESPMain:AddToggle("ESPGenerators", {
     Text = "ESP [Generators]",
-    Tooltip = "Resalta los generadores y su progreso.",
+    Tooltip = "Highlights generators and their progress.",
     Default = false,
 
     Callback = function(Value)
@@ -5120,7 +5118,7 @@ ESPMain:AddToggle("ESPGenerators", {
 })
 
 ESPMain:AddToggle("ESPMedkits", {
-    Text = "Medkits",
+    Text = "ESP [Medkits]",
     Default = false,
 
     Callback = function(Value)
@@ -5130,7 +5128,7 @@ ESPMain:AddToggle("ESPMedkits", {
 })
 
 ESPMain:AddToggle("ESPColas", {
-    Text = "Bloxy Colas",
+    Text = "ESP [Bloxy Colas]",
     Default = false,
 
     Callback = function(Value)
@@ -5140,8 +5138,8 @@ ESPMain:AddToggle("ESPColas", {
 })
 
 ESPMain:AddToggle("ESPGifts", {
-    Text = "Gifts",
-    Tooltip = "Regalos en partida (por nombre o por ProximityPrompt).",
+    Text = "ESP [Gifts]",
+    Tooltip = "Gifts in the match (by name or by ProximityPrompt).",
     Default = false,
 
     Callback = function(Value)
@@ -5152,7 +5150,7 @@ ESPMain:AddToggle("ESPGifts", {
 
 ESPMain:AddSlider("EventScanRate", {
     Text = "Scan Rate (s)",
-    Tooltip = "Escaneo de respaldo. Los regalos nuevos se detectan al instante por evento.",
+    Tooltip = "Backup scan. New gifts are detected instantly by event.",
     Default = EventSettings.ScanRate,
     Min = 2,
     Max = 30,
@@ -5165,7 +5163,7 @@ ESPMain:AddSlider("EventScanRate", {
 
 ESPInfo:AddToggle("ESPShowRole", {
     Text = "Role",
-    Tooltip = "Personaje del jugador (Chance, Slasher, etc.).",
+    Tooltip = "Player character (Chance, Slasher, etc.).",
     Default = true,
 
     Callback = function(Value)
@@ -5196,7 +5194,7 @@ ESPInfo:AddToggle("ESPShowDistance", {
 
 ESPStyle:AddToggle("ESPHighlight", {
     Text = "Body Highlight",
-    Tooltip = "Contorno y relleno a traves de las paredes.",
+    Tooltip = "Outline and fill through walls.",
     Default = true,
 
     Callback = function(Value)
@@ -5247,7 +5245,7 @@ end)
 pcall(function()
     ESPStyle:AddLabel("Generator 0%"):AddColorPicker("ESPGenLowColor", {
         Default = GenSettings.LowColor,
-        Title = "Generador al inicio",
+        Title = "Generator at start",
 
         Callback = function(Value)
             GenSettings.LowColor = Value
@@ -5258,7 +5256,7 @@ end)
 pcall(function()
     ESPStyle:AddLabel("Generator 50%"):AddColorPicker("ESPGenMidColor", {
         Default = GenSettings.MidColor,
-        Title = "Generador a la mitad",
+        Title = "Generator at half",
 
         Callback = function(Value)
             GenSettings.MidColor = Value
@@ -5269,7 +5267,7 @@ end)
 pcall(function()
     ESPStyle:AddLabel("Generator 100%"):AddColorPicker("ESPGenDoneColor", {
         Default = GenSettings.DoneColor,
-        Title = "Generador completo",
+        Title = "Generator complete",
 
         Callback = function(Value)
             GenSettings.DoneColor = Value
@@ -5280,7 +5278,7 @@ end)
 pcall(function()
     ESPStyle:AddLabel("Medkit Color"):AddColorPicker("ESPMedkitColor", {
         Default = ItemSettings.MedkitColor,
-        Title = "Color Botiquin",
+        Title = "Medkit Color",
 
         Callback = function(Value)
             ItemSettings.MedkitColor = Value
@@ -5302,7 +5300,7 @@ end)
 pcall(function()
     ESPStyle:AddLabel("Gift Color"):AddColorPicker("ESPGiftColor", {
         Default = EventSettings.GiftColor,
-        Title = "Color Regalo",
+        Title = "Gift Color",
 
         Callback = function(Value)
             EventSettings.GiftColor = Value
@@ -5341,7 +5339,7 @@ local StaminaInfo = StaminaTab:AddRightGroupbox("Info")
 
 StaminaGroup:AddToggle("StaminaInfinite", {
     Text = "Stamina [Infinite]",
-    Tooltip = "Tu estamina nunca baja, sea cual sea el maximo.",
+    Tooltip = "Your stamina never drops, whatever the max is.",
     Default = false,
 
     Callback = function(Value)
@@ -5351,7 +5349,7 @@ StaminaGroup:AddToggle("StaminaInfinite", {
 
 StaminaGroup:AddToggle("StaminaCustom", {
     Text = "Stamina [Custom]",
-    Tooltip = "Aplica en tiempo real los valores de abajo. Al apagarlo vuelven los originales.",
+    Tooltip = "Applies the values below in real time. Turning it off restores the originals.",
     Default = false,
 
     Callback = function(Value)
@@ -5412,17 +5410,17 @@ StaminaGroup:AddSlider("StaminaSpeed", {
 })
 
 StaminaInfo:AddLabel(
-    "Estamina inf: la estamina se mantiene siempre en el maximo.",
+    "Stamina [Infinite]: stamina always stays at the max.",
     true
 )
 
 StaminaInfo:AddLabel(
-    "Valores personalizados: el maximo no tiene limite, escribe el numero que quieras (ej: 999).",
+    "Custom values: the max has no limit, type any number you want (e.g. 999).",
     true
 )
 
 StaminaInfo:AddLabel(
-    "Si algo no cambia, el juego pudo reiniciar el modulo: apaga y prende el toggle.",
+    "If something doesn't change, the game may have reset the module: turn the toggle off and on.",
     true
 )
 
@@ -5456,6 +5454,28 @@ do
     --==================================================
     -- UTILIDADES
     --==================================================
+
+    -- solo se farmea si estas VIVO, como SURVIVOR y dentro de una partida.
+    -- al morir Forsaken te manda al lobby: ya no estas en Survivors y el farm se pausa.
+    local function canFarm()
+        local character = LocalPlayer.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+
+        if not humanoid or humanoid.Health <= 0 then
+            return false
+        end
+
+        local playersFolder = Workspace:FindFirstChild("Players")
+        local survivors = playersFolder and playersFolder:FindFirstChild("Survivors")
+
+        if not survivors or not character:IsDescendantOf(survivors) then
+            return false
+        end
+
+        local map = Workspace:FindFirstChild("Map")
+
+        return map ~= nil and map:FindFirstChild("Ingame") ~= nil
+    end
 
     local function getMyRoot()
         local character = LocalPlayer.Character
@@ -5683,7 +5703,7 @@ do
 
     local function collectGift(item, token)
         for _ = 1, FarmSettings.FarmTries do
-            if not (FarmSettings.FarmEnabled and farmToken == token) then
+            if not (FarmSettings.FarmEnabled and farmToken == token and canFarm()) then
                 return false
             end
 
@@ -5714,6 +5734,12 @@ do
 
     local function farmLoop(token)
         while FarmSettings.FarmEnabled and farmToken == token do
+            if not canFarm() then
+                -- lobby o muerto: no se teletransporta; se reanuda solo en la siguiente partida
+                task.wait(1)
+                continue
+            end
+
             local ok, items = pcall(findGifts)
             local root = getMyRoot()
 
@@ -5728,7 +5754,7 @@ do
                 end)
 
                 for _, item in ipairs(items) do
-                    if not (FarmSettings.FarmEnabled and farmToken == token) then
+                    if not (FarmSettings.FarmEnabled and farmToken == token and canFarm()) then
                         break
                     end
 
@@ -5759,7 +5785,7 @@ do
 
     FarmGroup:AddToggle("FarmGifts", {
         Text = "Farm Regalos",
-        Tooltip = "RIESGO DE BAN. Te teletransporta a cada regalo de la partida e interactua al instante. Te quedas donde estuvo el ultimo regalo.",
+        Tooltip = "BAN RISK. Teleports you to every gift in the match and interacts instantly. You stay where the last gift was.",
         Default = false,
         Callback = function(Value)
             setFarm(Value)
@@ -5768,7 +5794,7 @@ do
 
     FarmTune:AddSlider("FarmSettle", {
         Text = "Teleport wait",
-        Tooltip = "Espera tras teletransportarte al regalo.",
+        Tooltip = "Wait after teleporting to the gift.",
         Default = FarmSettings.FarmSettle,
         Min = 0,
         Max = 1,
@@ -5781,7 +5807,7 @@ do
 
     FarmTune:AddSlider("FarmWait", {
         Text = "Interact wait",
-        Tooltip = "Espera tras interactuar con el regalo.",
+        Tooltip = "Wait after interacting with the gift.",
         Default = FarmSettings.FarmWait,
         Min = 0,
         Max = 1,
@@ -5794,7 +5820,7 @@ do
 
     FarmTune:AddSlider("FarmTries", {
         Text = "Tries per gift",
-        Tooltip = "Intentos por regalo antes de pasar al siguiente.",
+        Tooltip = "Attempts per gift before moving to the next one.",
         Default = FarmSettings.FarmTries,
         Min = 1,
         Max = 5,
@@ -5806,7 +5832,7 @@ do
 
     FarmTune:AddSlider("FarmRescan", {
         Text = "Rescan time",
-        Tooltip = "Segundos de espera para volver a buscar cuando no hay regalos.",
+        Tooltip = "Seconds to wait before searching again when there are no gifts.",
         Default = FarmSettings.FarmRescan,
         Min = 1,
         Max = 10,
@@ -5819,7 +5845,7 @@ do
 
     FarmTune:AddSlider("FarmHeight", {
         Text = "Height",
-        Tooltip = "Studs por encima del regalo al teletransportarte.",
+        Tooltip = "Studs above the gift when you teleport.",
         Default = FarmSettings.FarmHeight,
         Min = 0,
         Max = 10,
@@ -5851,7 +5877,7 @@ local NotifyGroup = SettingsTab:AddLeftGroupbox("Notifications")
 
 NotifyGroup:AddToggle("NotifyCustom", {
     Text = "Notifications [Custom]",
-    Tooltip = "Apagado usa las notificaciones normales del menu.",
+    Tooltip = "Off uses the menu's normal notifications.",
     Default = true,
 
     Callback = function(Value)
@@ -5874,7 +5900,7 @@ NotifyGroup:AddSlider("NotifyTime", {
 pcall(function()
     NotifyGroup:AddLabel("Border Color"):AddColorPicker("NotifyBorderColor", {
         Default = NotifySettings.BorderColor,
-        Title = "Color del borde",
+        Title = "Border Color",
 
         Callback = function(Value)
             NotifySettings.BorderColor = Value
@@ -5886,7 +5912,7 @@ NotifyGroup:AddButton({
     Text = "Test Notification",
 
     Func = function()
-        NotifyFn("Asi se ve una notificacion.")
+        NotifyFn("This is what a notification looks like.")
     end,
 })
 
@@ -5957,7 +5983,7 @@ pcall(function()
     Library.ToggleKeybind = Library.Options.MenuKeybind
 end)
 
-MenuGroup:AddButton("Descargar script (Unload)", function()
+MenuGroup:AddButton("Unload Script", function()
     Library:Unload()
 end)
 
@@ -5981,9 +6007,9 @@ local addonsOk, addonsErr = pcall(function()
 end)
 
 if not addonsOk then
-    warn("[NIGHTFALL HUB] Temas/configs no disponibles:", addonsErr)
+    warn("[NIGHTFALL HUB] Themes/configs unavailable:", addonsErr)
 end
 
-print(ScriptInfo.Name .. " v" .. ScriptInfo.Version .. " cargado.")
+print(ScriptInfo.Name .. " v" .. ScriptInfo.Version .. " loaded.")
 
-NotifyFn("v" .. ScriptInfo.Version .. " cargado correctamente.")
+NotifyFn("v" .. ScriptInfo.Version .. " loaded successfully.")
