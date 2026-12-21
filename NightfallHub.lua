@@ -1726,7 +1726,7 @@ local EventQueue = {}
 local EventLastIngame = nil
 
 -- SOLO plantas de Azure: Seeker Bulb y Stigmatize
-local BasePlantKeywords = {"seeker", "bulb", "stigmat"}
+local BasePlantKeywords = {}  -- sin plantas de Azure: la lista vacia nunca coincide
 local BaseGiftKeywords = {"gift", "present", "regalo"}
 
 -- nombres que NO son plantas de Azure (ej: LightBulb)
@@ -3221,7 +3221,7 @@ end
 local ScriptInfo = {
     Name = "NIGHTFALL HUB",
     Version = "0.1",
-    Discord = "https://discord.gg/AbpBr6Sc",
+    Discord = "https://discord.gg/PMenzWWF6r",
 
     -- Bug fixes (en ingles). Se agregan SOLO cuando un bug ya esta arreglado.
     -- Ejemplo: "Fixed the camera drifting away from the character"
@@ -3285,7 +3285,7 @@ do
     NewBox:AddLabel("Survivors: Chance (Perfect Shot: apunta al killer cuando usas One Shot).", true)
     NewBox:AddLabel("Perfect Shot aprende solo el One Shot de cada skin de Chance.", true)
     NewBox:AddLabel("Killers: Killer Lock con boton flotante.", true)
-    NewBox:AddLabel("ESP: jugadores, generadores, items, plantas de Azure y regalos.", true)
+    NewBox:AddLabel("ESP: jugadores, generadores, items y regalos.", true)
     NewBox:AddLabel("Estamina: infinita y personalizada.", true)
 
     local NextBox = UpdatesTab:AddRightGroupbox("Coming in v0.2", "clock")
@@ -4889,6 +4889,8 @@ local Settings = {
     Master = false,
     UseButton = true,
     ButtonSize = 60,
+    ButtonColorOff = Color3.fromRGB(0, 100, 255),
+    ButtonColorOn = Color3.fromRGB(80, 255, 120),
     CamDistance = 0,
     LockPosition = false,
     HoldToMove = 0.45,
@@ -5407,7 +5409,7 @@ local function updateButtonLook()
         FloatButton.BackgroundColor3 = Color3.fromRGB(20, 90, 40)
 
         if stroke then
-            stroke.Color = Color3.fromRGB(80, 255, 120)
+            stroke.Color = Settings.ButtonColorOn
         end
 
         if label then
@@ -5418,7 +5420,7 @@ local function updateButtonLook()
         FloatButton.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
 
         if stroke then
-            stroke.Color = Color3.fromRGB(0, 100, 255)
+            stroke.Color = Settings.ButtonColorOff
         end
 
         if label then
@@ -5671,6 +5673,30 @@ Main:AddSlider("KL_ButtonSize", {
     end,
 })
 
+pcall(function()
+    Main:AddLabel("Button Color [Off]"):AddColorPicker("KL_ButtonColorOff", {
+        Default = Settings.ButtonColorOff,
+        Title = "Button Color [Off]",
+
+        Callback = function(Value)
+            Settings.ButtonColorOff = Value
+            updateButtonLook()
+        end,
+    })
+end)
+
+pcall(function()
+    Main:AddLabel("Button Color [On]"):AddColorPicker("KL_ButtonColorOn", {
+        Default = Settings.ButtonColorOn,
+        Title = "Button Color [On]",
+
+        Callback = function(Value)
+            Settings.ButtonColorOn = Value
+            updateButtonLook()
+        end,
+    })
+end)
+
 Main:AddToggle("KL_OnlyIfKiller", {
     Text = "Killer Only",
     Default = true,
@@ -5871,17 +5897,6 @@ ESPMain:AddToggle("ESPColas", {
     end,
 })
 
-ESPMain:AddToggle("ESPPlants", {
-    Text = "Plant Radar [Azure]",
-    Tooltip = "Circulo en el suelo. Solo en partida (Map.Ingame).",
-    Default = false,
-
-    Callback = function(Value)
-        EventSettings.Plants = Value
-        refreshEventESP()
-    end,
-})
-
 ESPMain:AddToggle("ESPGifts", {
     Text = "Gifts",
     Tooltip = "Regalos en partida (por nombre o por ProximityPrompt).",
@@ -5893,32 +5908,9 @@ ESPMain:AddToggle("ESPGifts", {
     end,
 })
 
-ESPMain:AddToggle("EventStrictPlants", {
-    Text = "Plant Filter [Strict]",
-    Tooltip = "Solo plantas con prompt, hitbox, sensor o atributos. Si no sale ninguna, apagalo.",
-    Default = false,
-
-    Callback = function(Value)
-        EventSettings.StrictPlants = Value
-        EventForceScan = true
-    end,
-})
-
-ESPMain:AddSlider("EventPlantRadius", {
-    Text = "Plant Radius (studs)",
-    Default = EventSettings.PlantRadius,
-    Min = 5,
-    Max = 150,
-    Rounding = 1,
-
-    Callback = function(Value)
-        EventSettings.PlantRadius = Value
-    end,
-})
-
 ESPMain:AddSlider("EventScanRate", {
     Text = "Scan Rate (s)",
-    Tooltip = "Escaneo de respaldo. Las plantas nuevas se detectan al instante por evento.",
+    Tooltip = "Escaneo de respaldo. Los regalos nuevos se detectan al instante por evento.",
     Default = EventSettings.ScanRate,
     Min = 2,
     Max = 30,
@@ -6061,17 +6053,6 @@ pcall(function()
 
         Callback = function(Value)
             ItemSettings.ColaColor = Value
-        end,
-    })
-end)
-
-pcall(function()
-    ESPStyle:AddLabel("Azure Plant Color"):AddColorPicker("ESPPlantColor", {
-        Default = EventSettings.PlantColor,
-        Title = "Color Planta Azure",
-
-        Callback = function(Value)
-            EventSettings.PlantColor = Value
         end,
     })
 end)
