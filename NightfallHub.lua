@@ -5406,7 +5406,8 @@ local function updateButtonLook()
     end
 
     if ButtonOn then
-        FloatButton.BackgroundColor3 = Color3.fromRGB(20, 90, 40)
+        -- relleno oscuro y texto con el color elegido (antes siempre verde)
+        FloatButton.BackgroundColor3 = Settings.ButtonColorOn:Lerp(Color3.new(0, 0, 0), 0.65)
 
         if stroke then
             stroke.Color = Settings.ButtonColorOn
@@ -5414,7 +5415,7 @@ local function updateButtonLook()
 
         if label then
             label.Text = "Aimlock On"
-            label.TextColor3 = Color3.fromRGB(80, 255, 120)
+            label.TextColor3 = Settings.ButtonColorOn
         end
     else
         FloatButton.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
