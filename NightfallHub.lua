@@ -3879,6 +3879,19 @@ MainGroup:AddSlider("AccelFactor", {
         --==================================================
 
         local pollConn, inputConn = nil, nil
+
+        -- ultima tecla de HABILIDAD (no de movimiento) que pulsaste; el respaldo
+        -- por cooldown solo vale si justo antes pulsaste una tecla de habilidad
+        local lastKeyPress = 0
+        local MOVE_KEYS = {
+            [Enum.KeyCode.W] = true, [Enum.KeyCode.A] = true,
+            [Enum.KeyCode.S] = true, [Enum.KeyCode.D] = true,
+            [Enum.KeyCode.Up] = true, [Enum.KeyCode.Down] = true,
+            [Enum.KeyCode.Left] = true, [Enum.KeyCode.Right] = true,
+            [Enum.KeyCode.Space] = true, [Enum.KeyCode.LeftShift] = true,
+            [Enum.KeyCode.RightShift] = true, [Enum.KeyCode.LeftControl] = true,
+            [Enum.KeyCode.Thumbstick1] = true, [Enum.KeyCode.Thumbstick2] = true,
+        }
         local lastPress = 0
         local wasPlaying, roundStart = false, 0
         local warnedMissing = false
@@ -3918,7 +3931,8 @@ MainGroup:AddSlider("AccelFactor", {
             if lastCooling == nil then
                 lastCooling = cooling
             else
-                if ShedState.AimEnabled and cooling and not lastCooling and left >= 3 then
+                if ShedState.AimEnabled and playing and cooling and not lastCooling and left >= 3
+                and (now - lastKeyPress) <= 0.6 then
                     triggerLock("cooldown", 3)
                 end
                 lastCooling = cooling
@@ -3951,6 +3965,15 @@ MainGroup:AddSlider("AccelFactor", {
             if not ShedState.AimEnabled then return end
 
             local kind = input.UserInputType
+
+            -- teclado / control: solo se anota la tecla (para el respaldo por cooldown)
+            if kind == Enum.UserInputType.Keyboard or string.find(tostring(kind), "Gamepad", 1, true) then
+                if not MOVE_KEYS[input.KeyCode] then
+                    lastKeyPress = os.clock()
+                end
+                return
+            end
+
             if kind ~= Enum.UserInputType.Touch and kind ~= Enum.UserInputType.MouseButton1 then return end
 
             local position = Vector2.new(input.Position.X, input.Position.Y)
@@ -3968,7 +3991,7 @@ MainGroup:AddSlider("AccelFactor", {
                 end
             end
 
-            if touchedSlash(position) and not cooldownLeft() then
+            if touchedSlash(position) and not cooldownLeft() and inRound() then
                 triggerLock("boton", 1)
             end
         end
