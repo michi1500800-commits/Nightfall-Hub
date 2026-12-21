@@ -3454,253 +3454,383 @@ MainGroup:AddSlider("AccelFactor", {
 
     finishChance()
 
-    -- GUEST 1337
-    local GuestGroup, finishGuest = createFoldBox("Guest 1337", "user")
-    -- todas las opciones van dentro de una sola caja
-    local GuestTiming = GuestGroup
-    local GuestParry = GuestGroup
+    -- SHEDLETSKY
+    local ShedGroup, finishShed = createFoldBox("Shedletsky", "sword")
 
-    -- Mini Block (Auto Block + Auto Parry), integrado desde MiniBlock.lua
+    -- Slash Aimlock + Auto Slash (adaptado de NightfallHub_Shedletsky.lua)
     do
-        local guestOk, guestErr = pcall(function()
+        local shedOk, shedErr = pcall(function()
         local Players = game:GetService("Players")
         local RunService = game:GetService("RunService")
-        local Workspace = game:GetService("Workspace")
-        local HttpService = game:GetService("HttpService")
         local UserInputService = game:GetService("UserInputService")
-        local Stats = game:GetService("Stats")
+        local GuiService = game:GetService("GuiService")
+        local Workspace = game:GetService("Workspace")
 
         local LocalPlayer = Players.LocalPlayer
 
-        local function notify(text)
-            NotifyFn(text, "GUEST 1337")
-        end
-
-        --==================================================
-        -- AJUSTES
-        --==================================================
-
-        local Settings = {
-            BlockEnabled = false,
+        local ShedConfig = {
+            MaxDistance = 40,
+            AimHeight = 0.5,
+            LockTime = 1.2,
+            Distance = 10,
+            PressGuard = 3,
             Debug = false,
-            StrictM1 = true,       -- solo bloquea M1 (IDs conocidos/aprendidos)
-
-            BlockRange = 15,       -- distancia maxima del killer
-            BlockDelay = 0,        -- retraso fijo en modo reactivo
-            BlockGuard = 0.5,      -- minimo entre dos pulsaciones
-            DetectWindow = 0.35,   -- ventana desde que empieza el golpe
-            WallCheck = true,
-            FacingCheck = true,
-            LagComp = true,        -- compensa el ping en los filtros (rango y direccion)
-
-            -- golpes muy rapidos (c00lkidd...): sin filtro de direccion, mas rango
-            FastAttacks = true,
-            FastHit = 0.30,        -- si el impacto medido es <= a esto, es rapido
-            FastLength = 0.5,      -- sin impacto medido: M1 que dura <= a esto es rapido
-
-            -- Auto Parry (Punch amarillo) + Cam Lock/Body Lock
-            ParryEnabled = false,
-            LockEnabled = false,   -- una sola opcion: camara + cuerpo, solo dentro del parry
-            ParryDelay = 0,        -- segundos entre el amarillo y pulsar Punch
-            ParryGuard = 0.6,      -- minimo entre dos parrys
-            LockTime = 0.5,        -- segundos que apunta tras activarse el parry
-            LockSpeed = 60,        -- velocidad del giro del cuerpo
-            LockPrediction = 0.08, -- adelanto (s) al apuntar al killer
-            LockRange = 30,        -- el killer debe estar dentro de esta distancia
-            HueMin = 0.10,         -- que cuenta como amarillo (tono 0-1)
-            HueMax = 0.22,
-            SatMin = 0.45,
-            ValMin = 0.55,
-
-            -- Timing de impacto (Perfect Block): espera al momento del golpe
-            PreciseTiming = false,
-            DefaultHit = 0.25,     -- impacto (s) si aun no se midio ese golpe
-            BlockLead = 0.1,       -- adelanto antes del impacto
-            PingComp = true,       -- resta tu ping para que el Block llegue a tiempo
-
-            AttackIds = {
-                ["rbxassetid://18885909645"] = true,     -- c00lkidd
-                ["rbxassetid://126830014841198"] = true, -- Slasher
-                ["rbxassetid://105458270463374"] = true, -- John Doe
-                ["rbxassetid://83829782357897"] = true,  -- 1x1x1x1
-                ["rbxassetid://106538427162796"] = true, -- Noli
-                ["rbxassetid://122709416391891"] = true, -- Sixer
-                ["rbxassetid://88451353906104"] = true,  -- Nosferatu
-                ["rbxassetid://123172382755876"] = true, -- Azure
-            },
-
-            IgnoreIds = {
-                ["rbxassetid://18885919947"] = true,
-                ["rbxassetid://85591573377728"] = true,
-            },
-
-            LearnEnabled = true,
-            LearnUses = 2,
-            LearnWindow = 12,
-            LearnTolerance = 0.2,
-            MaxM1Length = 1.05,    -- un M1 nunca dura mas que esto (el mas largo conocido: 0.97 s)
-            LearnOnHit = false,
-
-            M1Length = {
-                ["c00lkidd"] = 0.37, ["slasher"] = 0.75, ["johndoe"] = 0.93,
-                ["1x1x1x1"] = 0.90, ["noli"] = 0.92, ["sixer"] = 0.92,
-                ["nosferatu"] = 0.97, ["azure"] = 0.92,
-            },
         }
 
-        local AttackWords = {
-            "slash", "punch", "stab", "attack", "m1", "swing", "strike",
-            "claw", "bite", "chop", "basic",
+        local ShedState = {
+            AimEnabled = false,
+            AutoEnabled = false,
+            Locked = false,
         }
 
-        local IgnoreWords = {
-            "idle", "walk", "run", "sprint", "jump", "fall", "climb",
-            "stun", "hurt", "death", "emote", "dance", "spawn", "intro",
-            "victory", "taunt", "behead", "gashing", "raging", "infection",
-            "entangle", "charge", "dash", "trap", "footprint", "404", "mass",
-            "eye", "rejuvenate",
-        }
+        local BIND_NAME = "NightfallShedletskyLock"
 
-        local blockConn, healthConn, charConn = nil, nil, nil
-        local trackState = setmetatable({}, {__mode = "k"})
-        local blockButton = nil
-        local lastPress = 0
-        local warned = false
-        local useLog = {}
-
-        --==================================================
-        -- DATOS GUARDADOS
-        --==================================================
-
-        local DataFolder = "MiniBlock"
-        local DataFile = DataFolder .. "/Data.json"
-        local Learned, HitTimes = {}, {}
-
-        local saveQueued = false
-
-        -- agrupa los guardados: como mucho una escritura de archivo por segundo
-        local function saveData()
-            if saveQueued then return end
-            saveQueued = true
-
-            task.delay(1, function()
-                saveQueued = false
-
-                pcall(function()
-                    if makefolder and isfolder and not isfolder(DataFolder) then
-                        makefolder(DataFolder)
-                    end
-                    writefile(DataFile, HttpService:JSONEncode({M1 = Learned, Hit = HitTimes}))
-                end)
-            end)
+        local function notify(text)
+            NotifyFn(text, "SHEDLETSKY")
         end
 
-        pcall(function()
-            if isfile and isfile(DataFile) then
-                local data = HttpService:JSONDecode(readfile(DataFile))
-                for id, name in pairs(data.M1 or {}) do
-                    Learned[id] = name
-                    Settings.AttackIds[id] = true
-                end
-                for id, seconds in pairs(data.Hit or {}) do
-                    HitTimes[id] = seconds
-                end
+        local function dbg(...)
+            if ShedConfig.Debug then
+                print("[NIGHTFALL SHEDLETSKY]", ...)
             end
-        end)
-
-
-        --==================================================
-        -- UTILIDADES
-        --==================================================
-
-        local function normalize(text)
-            return (string.lower(tostring(text)):gsub("[^%w]", ""))
         end
 
-        local function killerKey(killer)
-            local text = normalize(killer.Name)
-            for _, key in ipairs({"Character", "CharacterName", "Role", "Class", "Killer"}) do
-                local value = killer:GetAttribute(key)
-                if type(value) == "string" then
-                    text = text .. " " .. normalize(value)
-                end
-            end
-            return text
-        end
+        --==================================================
+        -- ESTADO Y KILLERS
+        --==================================================
 
-        local function getMyRoot()
+        -- en partida = estas vivo, dentro de los survivors y hay un killer en el mapa
+        local function inRound()
             local character = LocalPlayer.Character
-            return character and character:FindFirstChild("HumanoidRootPart")
-        end
+            local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+            if not humanoid or humanoid.Health <= 0 then return false end
 
-        local function getKillers()
-            local list = {}
             local playersFolder = Workspace:FindFirstChild("Players")
+            local survivors = playersFolder and playersFolder:FindFirstChild("Survivors")
             local killers = playersFolder and playersFolder:FindFirstChild("Killers")
-            if killers then
-                for _, model in ipairs(killers:GetChildren()) do
-                    list[#list + 1] = model
-                end
-            end
-            return list
+            if not survivors or not killers then return false end
+
+            if not character:IsDescendantOf(survivors) then return false end
+
+            return #killers:GetChildren() > 0
         end
 
-        local pingCache, pingTime = 0, 0
+        local function killersFolder()
+            local playersFolder = Workspace:FindFirstChild("Players")
+            return playersFolder and playersFolder:FindFirstChild("Killers")
+        end
 
-        -- ping en segundos, medido como mucho 4 veces por segundo
-        local function getPing()
+        -- el killer vivo mas cercano dentro de maxDistance, y su distancia
+        local function nearestKiller(root, maxDistance)
+            local folder = killersFolder()
+            if not folder then return nil end
+
+            local best, bestDistance = nil, maxDistance
+
+            for _, killer in ipairs(folder:GetChildren()) do
+                local killerRoot = killer:FindFirstChild("HumanoidRootPart")
+                local humanoid = killer:FindFirstChildOfClass("Humanoid")
+
+                if killerRoot and humanoid and humanoid.Health > 0 then
+                    local distance = (killerRoot.Position - root.Position).Magnitude
+                    if distance < bestDistance then
+                        best, bestDistance = killer, distance
+                    end
+                end
+            end
+
+            return best, bestDistance
+        end
+
+        local function validTarget(model, root)
+            if not model or not model.Parent then return false end
+
+            local humanoid = model:FindFirstChildOfClass("Humanoid")
+            local killerRoot = model:FindFirstChild("HumanoidRootPart")
+            if not humanoid or humanoid.Health <= 0 or not killerRoot then return false end
+
+            return (killerRoot.Position - root.Position).Magnitude <= ShedConfig.MaxDistance
+        end
+
+        --==================================================
+        -- FIJAR: cuerpo + camara a la vez (cada frame, despues del script de camara del juego)
+        --==================================================
+
+        local currentTarget = nil
+        local lockUntil = 0
+        local setLocked
+
+        local function step()
+            -- se suelta solo cuando pasa el tiempo
+            if os.clock() >= lockUntil then
+                setLocked(false)
+                return
+            end
+
+            local camera = Workspace.CurrentCamera
+            local character = LocalPlayer.Character
+            local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+            local root = character and character:FindFirstChild("HumanoidRootPart")
+
+            if not camera or not humanoid or not root or humanoid.Health <= 0 then return end
+
+            -- mantiene el mismo killer mientras siga siendo valido
+            if not validTarget(currentTarget, root) then
+                currentTarget = nearestKiller(root, ShedConfig.MaxDistance)
+            end
+
+            local targetRoot = currentTarget and currentTarget:FindFirstChild("HumanoidRootPart")
+            if not targetRoot then
+                humanoid.AutoRotate = true
+                return
+            end
+
+            local targetPos = targetRoot.Position + Vector3.new(0, ShedConfig.AimHeight, 0)
+
+            -- CUERPO: gira hacia el killer (solo horizontal)
+            humanoid.AutoRotate = false
+            local flat = Vector3.new(targetPos.X, root.Position.Y, targetPos.Z)
+            if (flat - root.Position).Magnitude > 0.1 then
+                root.CFrame = CFrame.lookAt(root.Position, flat)
+            end
+
+            -- CAMARA: se queda detras de tu personaje, mirando al killer
+            local focus = camera.Focus.Position
+            local distance = math.clamp((camera.CFrame.Position - focus).Magnitude, 4, 25)
+            local toTarget = targetPos - focus
+
+            if toTarget.Magnitude > 0.1 then
+                local direction = toTarget.Unit
+                local cameraPos = focus - direction * distance
+                camera.CFrame = CFrame.lookAt(cameraPos, cameraPos + direction)
+            end
+        end
+
+        setLocked = function(value)
+            if ShedState.Locked == value then return end
+
+            ShedState.Locked = value
+            currentTarget = nil
+
+            pcall(function() RunService:UnbindFromRenderStep(BIND_NAME) end)
+
+            if value then
+                RunService:BindToRenderStep(BIND_NAME, Enum.RenderPriority.Camera.Value + 1, step)
+            else
+                -- devuelve el giro normal del personaje
+                local character = LocalPlayer.Character
+                local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+                if humanoid then
+                    humanoid.AutoRotate = true
+                end
+                dbg("lock terminado")
+            end
+        end
+
+        local lastTrigger = 0
+
+        -- activa el lock (lo usan tanto el uso manual del Slash como el Auto Slash)
+        local function triggerLock(reason, minGap)
             local now = os.clock()
+            if now - lastTrigger < (minGap or 1) then return end
+            lastTrigger = now
 
-            if now - pingTime > 0.25 then
-                pingTime = now
+            lockUntil = now + ShedConfig.LockTime
+            dbg("lock activado:", reason)
 
-                local ok, value = pcall(function()
-                    return Stats.Network.ServerStatsItem["Data Ping"]:GetValue()
-                end)
+            if not ShedState.Locked then
+                setLocked(true)
+            end
+        end
 
-                if ok and type(value) == "number" then
-                    pingCache = value / 1000
+        --==================================================
+        -- BOTON DE SLASH
+        --==================================================
+
+        local slashRaw, slashContainer = nil, nil
+        local cooldownLabels = {}
+        local lastFind, lastBuild = 0, 0
+        local lastValue, lastChange = nil, 0
+
+        -- palabras de OTRAS habilidades: para no subir hasta el panel de todas las habilidades
+        local OTHER_ABILITIES = {"chicken", "punch", "block", "charge", "sprint", "tripmine", "clone"}
+
+        local function matchesOther(item)
+            local text = ""
+            if item:IsA("TextLabel") or item:IsA("TextButton") then
+                text = string.lower(item.Text)
+            end
+            local name = string.lower(item.Name)
+
+            for _, word in ipairs(OTHER_ABILITIES) do
+                if string.find(name, word, 1, true) or string.find(text, word, 1, true) then
+                    return true
                 end
             end
-
-            return pingCache
+            return false
         end
 
-        --==================================================
-        -- PULSAR EL BOTON BLOCK
-        -- (senales de UI locales; no se usa FireServer ni remotes)
-        --==================================================
+        local function mentionsOther(object)
+            if matchesOther(object) then return true end
 
-        local function guiTarget(button)
-            if button:IsA("GuiButton") then
-                return button
+            for _, d in ipairs(object:GetDescendants()) do
+                if matchesOther(d) then
+                    return true
+                end
             end
-            return button:FindFirstChildWhichIsA("GuiButton", true) or button
+            return false
         end
 
-        local function findBlockButton()
+        -- busca el objeto "Slash" y sube a su contenedor (el boton completo)
+        local function findSlashButton()
             local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
-            if not playerGui then
-                return nil
-            end
+            if not playerGui then return nil end
 
-            local best, bestScore = nil, 0
+            local found, bestScore = nil, 0
+
             for _, d in ipairs(playerGui:GetDescendants()) do
                 if d:IsA("GuiObject") then
                     local name = string.lower(d.Name)
-                    local score = 0
-                    if name == "block" then
-                        score = d:IsA("GuiButton") and 4 or 3
-                    elseif string.find(name, "block", 1, true) and d:IsA("GuiButton") then
-                        score = 1
+                    local text = ""
+                    if d:IsA("TextLabel") or d:IsA("TextButton") then
+                        text = string.lower(d.Text)
                     end
+
+                    local score = 0
+                    if name == "slash" then
+                        score = d:IsA("GuiButton") and 4 or 3
+                    elseif text == "slash" then
+                        score = 2
+                    end
+
                     if score > bestScore then
-                        best, bestScore = d, score
+                        found, bestScore = d, score
                     end
                 end
             end
-            return best
+
+            if not found then return nil end
+
+            local container = found
+            while container.Parent and container.Parent:IsA("GuiObject") do
+                if mentionsOther(container.Parent) then break end
+                container = container.Parent
+            end
+
+            return found, container
         end
+
+        -- el objeto que realmente se puede pulsar
+        local function pressTarget()
+            if not slashRaw then return nil end
+            if slashRaw:IsA("GuiButton") then return slashRaw end
+
+            local inside = slashRaw:FindFirstChildWhichIsA("GuiButton", true)
+            if inside then return inside end
+
+            if slashContainer then
+                if slashContainer:IsA("GuiButton") then return slashContainer end
+                local near = slashContainer:FindFirstChildWhichIsA("GuiButton", true)
+                if near then return near end
+            end
+
+            return slashRaw
+        end
+
+        -- textos dentro del boton (ahi sale el numero del cooldown)
+        local function buildCooldownLabels()
+            cooldownLabels = {}
+            lastBuild = os.clock()
+
+            if not slashContainer then return end
+
+            local function add(item)
+                if (item:IsA("TextLabel") or item:IsA("TextButton")) and string.lower(item.Text) ~= "slash" then
+                    cooldownLabels[#cooldownLabels + 1] = item
+                end
+            end
+
+            add(slashContainer)
+            for _, d in ipairs(slashContainer:GetDescendants()) do
+                add(d)
+            end
+
+            dbg("textos dentro del Slash:", #cooldownLabels)
+        end
+
+        -- segundos de cooldown si hay uno visible (solo cuenta un numero, con "s" opcional)
+        local function cooldownLeft()
+            local now = os.clock()
+            local value = nil
+
+            for _, label in ipairs(cooldownLabels) do
+                if label.Parent and label.Visible and label.TextTransparency < 1 then
+                    local text = string.lower((string.gsub(label.Text, "%s", "")))
+                    local n = tonumber(string.match(text, "^(%d+%.?%d*)s?$") or "")
+                    if n and n > 0 and n <= 120 then
+                        value = n
+                        break
+                    end
+                end
+            end
+
+            if not value then
+                lastValue = nil
+                return nil
+            end
+
+            if value ~= lastValue then
+                lastValue = value
+                lastChange = now
+            end
+
+            -- un numero que no baja en 3 s no es un cooldown
+            if now - lastChange > 3 then
+                return nil
+            end
+
+            return value
+        end
+
+        local lastCooling = nil
+
+        local function refreshSlash()
+            lastFind = os.clock()
+
+            local raw, container = findSlashButton()
+            if raw and container ~= slashContainer then
+                slashRaw, slashContainer = raw, container
+                lastValue = nil
+                lastCooling = nil
+                buildCooldownLabels()
+                dbg("Slash:", raw:GetFullName(), "| contenedor:", container:GetFullName())
+            end
+        end
+
+        -- tocaste o clicaste el boton de Slash (Roblox dice que objetos hay bajo el dedo)
+        local function touchedSlash(position)
+            if not slashContainer or not slashContainer.Parent then return false end
+
+            local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+            if not playerGui then return false end
+
+            local inset = GuiService:GetGuiInset().Y
+
+            -- la posicion del input puede venir con o sin el margen superior de Roblox
+            for _, y in ipairs({position.Y, position.Y - inset}) do
+                for _, object in ipairs(playerGui:GetGuiObjectsAtPosition(position.X, y)) do
+                    if object == slashContainer or object:IsDescendantOf(slashContainer) then
+                        return true
+                    end
+                end
+            end
+
+            return false
+        end
+
+        --==================================================
+        -- PULSAR EL BOTON (senales de UI locales)
+        --==================================================
 
         local function fireSignal(button, name)
             local fired = 0
@@ -3719,1157 +3849,245 @@ MainGroup:AddSlider("AccelFactor", {
             return fired
         end
 
-        -- usa solo la primera senal que tenga conexiones del juego
-        local function pressButton(target)
-            local button = guiTarget(target)
-
-            if fireSignal(button, "Activated") > 0 then return "Activated" end
-            if fireSignal(button, "MouseButton1Click") > 0 then return "MouseButton1Click" end
-
+        local function pressButton(button)
+            if fireSignal(button, "Activated") > 0 then return end
+            if fireSignal(button, "MouseButton1Click") > 0 then return end
             if fireSignal(button, "MouseButton1Down") > 0 then
                 fireSignal(button, "MouseButton1Up")
-                return "MouseButton1Down"
+                return
             end
 
-            -- respaldo: toque/clic simulado con VirtualInputManager
+            -- respaldo: toque/clic simulado
             pcall(function()
                 local vim = game:GetService("VirtualInputManager")
-                local inset = game:GetService("GuiService"):GetGuiInset()
+                local inset = GuiService:GetGuiInset()
                 local pos = button.AbsolutePosition + button.AbsoluteSize / 2
                 local x, y = pos.X, pos.Y + inset.Y
 
                 if UserInputService.TouchEnabled then
                     vim:SendTouchEvent(1, 0, x, y)
-                    task.wait(0.03)
                     vim:SendTouchEvent(1, 2, x, y)
                 else
                     vim:SendMouseButtonEvent(x, y, 0, true, game, 0)
-                    task.wait()
                     vim:SendMouseButtonEvent(x, y, 0, false, game, 0)
                 end
             end)
-
-            return "simulado"
         end
 
-        local function pressBlock(wait)
+        --==================================================
+        -- VIGILANCIA (una sola para las dos funciones)
+        --==================================================
+
+        local pollConn, inputConn = nil, nil
+        local lastPress = 0
+        local wasPlaying, roundStart = false, 0
+        local warnedMissing = false
+
+        local function poll()
             local now = os.clock()
-            if now - lastPress < Settings.BlockGuard then
-                return
+
+            -- cuando empieza una partida nueva, se reinicia el aviso
+            local playing = inRound()
+            if playing and not wasPlaying then
+                roundStart = now
+                warnedMissing = false
+            end
+            wasPlaying = playing
+
+            if (not slashRaw or not slashRaw.Parent) and now - lastFind > 1.5 then
+                slashRaw, slashContainer = nil, nil
+                refreshSlash()
             end
 
-            if not blockButton or not blockButton.Parent then
-                blockButton = findBlockButton()
+            -- el aviso solo sale si ya estas en partida, vivo, y llevas unos segundos sin que aparezca el boton
+            if playing and not slashRaw and not warnedMissing and now - roundStart > 6 then
+                warnedMissing = true
+                notify("No encontre el boton de Slash. ¿Estas jugando Shedletsky?")
             end
 
-            if not blockButton then
-                if not warned then
-                    warned = true
-                    notify("No se encontro el boton Block.")
-                end
-                return
+            if not slashRaw then return end
+
+            if #cooldownLabels == 0 and now - lastBuild > 3 then
+                buildCooldownLabels()
             end
 
-            lastPress = now
-            local button = blockButton
+            local left = cooldownLeft()
+            local cooling = left ~= nil
 
-            local function run()
-                local ok, method = pcall(pressButton, button)
-                if Settings.Debug then
-                    print("[BLOCK] pulsado via", ok and method or ("error: " .. tostring(method)))
-                end
-            end
-
-            if wait <= 0 then
-                task.spawn(run)
+            -- SLASH AIMLOCK: el cooldown acaba de aparecer = usaste el Slash (por ejemplo con teclado)
+            if lastCooling == nil then
+                lastCooling = cooling
             else
-                task.delay(wait, run)
-            end
-        end
-
-
-        --==================================================
-        -- DETECCION DE ATAQUE (M1)
-        --==================================================
-
-        local function isActionTrack(track)
-            local priority = track.Priority
-            return not track.Looped
-                and priority ~= Enum.AnimationPriority.Core
-                and priority ~= Enum.AnimationPriority.Idle
-                and priority ~= Enum.AnimationPriority.Movement
-        end
-
-        local function isAttackTrack(track)
-            local animation = track.Animation
-
-            if animation then
-                if Settings.IgnoreIds[animation.AnimationId] then return false end
-                if Settings.AttackIds[animation.AnimationId] then return true end
-            end
-
-            -- modo estricto: sin ID de M1 conocido/aprendido NO se bloquea (nada de adivinar por nombre)
-            if Settings.StrictM1 then
-                return false
-            end
-
-            local text = string.lower((animation and animation.Name or "") .. " " .. track.Name)
-
-            for _, word in ipairs(IgnoreWords) do
-                if string.find(text, word, 1, true) then return false end
-            end
-            for _, word in ipairs(AttackWords) do
-                if string.find(text, word, 1, true) then return true end
-            end
-            return false
-        end
-
-        local function isFacing(killerRoot, myRoot)
-            local direction = myRoot.Position - killerRoot.Position
-            direction = Vector3.new(direction.X, 0, direction.Z)
-            if direction.Magnitude < 0.1 then
-                return true
-            end
-            -- con ping alto el giro del killer te llega tarde: se acepta un angulo mayor
-            local threshold = 0.2
-
-            if Settings.LagComp then
-                threshold = 0.2 - math.clamp(getPing() * 5, 0, 0.5)
-            end
-
-            return killerRoot.CFrame.LookVector:Dot(direction.Unit) > threshold
-        end
-
-        local RayParams = RaycastParams.new()
-        RayParams.FilterType = Enum.RaycastFilterType.Exclude
-        RayParams.RespectCanCollide = true
-
-        local rayCharacter, rayFolder = nil, nil
-
-        -- la lista de ignorados solo se reconstruye si cambia el personaje o la carpeta
-        local function wallBetween(myRoot, killerRoot)
-            local character = LocalPlayer.Character
-            local playersFolder = Workspace:FindFirstChild("Players")
-
-            if character ~= rayCharacter or playersFolder ~= rayFolder then
-                rayCharacter, rayFolder = character, playersFolder
-
-                local ignore = {}
-                if character then ignore[#ignore + 1] = character end
-                if playersFolder then ignore[#ignore + 1] = playersFolder end
-                RayParams.FilterDescendantsInstances = ignore
-            end
-
-            return Workspace:Raycast(
-                myRoot.Position, killerRoot.Position - myRoot.Position, RayParams
-            ) ~= nil
-        end
-
-        local function checkAttack(killerRoot, myRoot, relaxed)
-            local distance = (killerRoot.Position - myRoot.Position).Magnitude
-            local range = Settings.BlockRange + (relaxed and 3 or 0)
-
-            -- con ping alto ves al killer donde estaba hace un momento (mas lejos)
-            if Settings.LagComp then
-                local velocity = killerRoot.AssemblyLinearVelocity
-                local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
-
-                range = range + math.min(speed * getPing(), 6)
-            end
-
-            if distance > range then
-                return false, string.format("lejos (%.1f studs)", distance)
-            end
-            if Settings.FacingCheck and not relaxed and not isFacing(killerRoot, myRoot) then
-                return false, "no te mira"
-            end
-            if Settings.WallCheck and wallBetween(myRoot, killerRoot) then
-                return false, "hay pared"
-            end
-            return true
-        end
-
-        --==================================================
-        -- APRENDER M1 DE SKINS NUEVAS
-        --==================================================
-
-        local function m1Reference(killer, duration)
-            local key = killerKey(killer)
-            for name, length in pairs(Settings.M1Length) do
-                if string.find(key, name, 1, true) then
-                    return length
+                if ShedState.AimEnabled and cooling and not lastCooling and left >= 3 then
+                    triggerLock("cooldown", 3)
                 end
-            end
-            -- killer/skin desconocido: vale la de cualquier M1 conocido que dure casi lo mismo
-            for _, length in pairs(Settings.M1Length) do
-                if math.abs(duration - length) <= Settings.LearnTolerance then
-                    return length
-                end
-            end
-            return nil
-        end
-
-        -- true si la duracion encaja con el M1 normal de ese killer
-        -- (descarta habilidades aprendidas por error como si fueran M1)
-        local function m1LengthOk(killer, track)
-            local key = killerKey(killer)
-            local reference = nil
-
-            for name, length in pairs(Settings.M1Length) do
-                if string.find(key, name, 1, true) then
-                    reference = length
-                    break
-                end
+                lastCooling = cooling
             end
 
-            local duration = track.Length / math.max(track.Speed, 0.01)
-
-            if duration > Settings.MaxM1Length then
-                return false
-            end
-
-            if not reference then
-                return true
-            end
-
-            return math.abs(duration - reference) <= Settings.LearnTolerance + 0.1
-        end
-
-        -- nil = podria ser un M1 nuevo; si no, devuelve el motivo
-        local function learnReject(killer, track)
-            local animation = track.Animation
-            local id = animation and animation.AnimationId
-
-            if not id then return "sin ID" end
-            if Settings.AttackIds[id] then return "ya es M1" end
-            if Settings.IgnoreIds[id] then return "ignorada" end
-            if not isActionTrack(track) then return "prioridad/bucle" end
-
-            local duration = track.Length / math.max(track.Speed, 0.01)
-
-            -- demasiado larga para ser un M1 = habilidad
-            if duration > Settings.MaxM1Length then
-                return string.format("muy larga (%.2f s)", duration)
-            end
-
-            local reference = m1Reference(killer, duration)
-
-            if not reference then return "sin M1 de referencia" end
-            if math.abs(duration - reference) > Settings.LearnTolerance then
-                return string.format("dura %.2f y su M1 %.2f", duration, reference)
-            end
-
-            local text = string.lower(animation.Name .. " " .. track.Name)
-            for _, word in ipairs(IgnoreWords) do
-                if string.find(text, word, 1, true) then return "nombre ignorado" end
-            end
-            return nil
-        end
-
-        local function learnM1(id, killerName, how)
-            Settings.AttackIds[id] = true
-            Learned[id] = killerName
-            saveData()
-            print("M1 APRENDIDO (" .. how .. "):", killerName, "|", id)
-            notify("M1 aprendido: " .. killerName)
-        end
-
-        local function countUse(killer, track, st)
-            if learnReject(killer, track) then
-                return
-            end
-
-            local id = track.Animation.AnimationId
-            local now = os.clock()
-            local log = useLog[id]
-
-            if not log then
-                log = {}
-                useLog[id] = log
-            end
-
-            log[#log + 1] = now
-            while #log > 0 and now - log[1] > Settings.LearnWindow do
-                table.remove(log, 1)
-            end
-
-            if #log >= Settings.LearnUses then
-                useLog[id] = nil
-                st.attack = true
-                learnM1(id, killer.Name, "repeticion")
-            end
-        end
-
-        -- al recibir dano: aprende el M1 y mide en que segundo pega
-        local lastHitLog = 0
-
-        local function onDamaged(drop)
-            local now = os.clock()
-            if now - lastHitLog < 0.3 then return end
-
-            local root = getMyRoot()
-            if not root then return end
-
-            local best, bestDistance = nil, math.huge
-
-            for track, st in pairs(trackState) do
-                local killerRoot = st.killer and st.killer:FindFirstChild("HumanoidRootPart")
-
-                if killerRoot and track.IsPlaying and now - st.started <= 1.4 then
-                    local distance = (killerRoot.Position - root.Position).Magnitude
-                    local candidate = st.attack
-                        or (not Settings.StrictM1 and learnReject(st.killer, track) == nil)
-
-                    if candidate and distance <= Settings.BlockRange + 6 and distance < bestDistance then
-                        best, bestDistance = track, distance
-                    end
-                end
-            end
-
-            if not best then return end
-
-            local st = trackState[best]
-            local id = best.Animation and best.Animation.AnimationId
-            if not id then return end
-
-            lastHitLog = now
-            local hitAt = now - st.started
-
-            print(string.format(
-                "GOLPE RECIBIDO: %s | %s | impacto a %.2f s | dist %.1f | -%.0f vida",
-                st.killer.Name, id, hitAt, bestDistance, drop
-            ))
-
-            if not st.attack and Settings.LearnEnabled and Settings.LearnOnHit then
-                st.attack = true
-                learnM1(id, st.killer.Name, "golpe recibido")
-            end
-
-            -- promedio de los impactos medidos
-            local old = HitTimes[id]
-            local value = old and (old + hitAt) / 2 or hitAt
-            HitTimes[id] = math.floor(value * 100 + 0.5) / 100
-            saveData()
-        end
-
-
-        --==================================================
-        -- MOTOR DEL AUTO BLOCK
-        --==================================================
-
-        -- golpes muy rapidos: el impacto llega casi al empezar la animacion, no hay
-        -- tiempo para esperar a que el killer 'cuadre' de frente
-        local function isFastAttack(track)
-            if not Settings.FastAttacks then
-                return false
-            end
-
-            local animation = track.Animation
-            local id = animation and animation.AnimationId
-            local hit = id and HitTimes[id]
-
-            if hit then
-                return hit <= Settings.FastHit
-            end
-
-            return track.Length / math.max(track.Speed, 0.01) <= Settings.FastLength
-        end
-
-        -- Timing de impacto: espera al golpe, y SOLO bloquea si al llegar ese
-        -- momento la animacion sigue, el killer esta cerca, te mira y no hay pared
-        local function scheduleTimed(killerRoot, track, st)
-            st.handled = true
-
-            local animation = track.Animation
-            local hit = (animation and HitTimes[animation.AnimationId]) or Settings.DefaultHit
-            local lead = Settings.BlockLead + (Settings.PingComp and getPing() or 0)
-            local wait = math.max(hit - lead - (os.clock() - st.started), 0)
-
-            task.delay(wait, function()
-                if not Settings.BlockEnabled then return end
-
-                if not track.IsPlaying then
-                    if Settings.Debug then print("[BLOCK] finta: golpe cancelado") end
-                    return
-                end
-
-                local root = getMyRoot()
-                if not root or not killerRoot.Parent then return end
-
-                local ok, reason = checkAttack(killerRoot, root, isFastAttack(track))
-                if not ok then
-                    if Settings.Debug then print("[BLOCK] finta descartada:", reason) end
-                    return
-                end
-
-                pressBlock(0)
-            end)
-        end
-
-        local function evaluateAttack(killerRoot, track, st, root, now)
-            if now - st.started <= Settings.DetectWindow then
-                if Settings.PreciseTiming then
-                    scheduleTimed(killerRoot, track, st)
-                    return
-                end
-
-                local fast = isFastAttack(track)
-                local ok, reason = checkAttack(killerRoot, root, fast)
-                if ok then
-                    st.handled = true
-                    if Settings.Debug then
-                        print(string.format(
-                            "[BLOCK] golpe detectado: %s%s | a %.3f s del inicio | ping %.0f ms",
-                            st.killer.Name, fast and " (rapido)" or "", now - st.started, getPing() * 1000
-                        ))
-                    end
-                    pressBlock(math.clamp(Settings.BlockDelay, 0, 0.5))
-                else
-                    st.reason = reason
-                end
-            elseif not st.reported then
-                st.reported = true
-                if Settings.Debug then
-                    print("[BLOCK] sin bloquear:", st.killer.Name, "|", st.reason or "?")
-                end
-            end
-        end
-
-        local animConns = {}
-        local hookedAnimators = setmetatable({}, {__mode = "k"})
-
-        -- registra (o reutiliza) el estado de una animacion de killer
-        local function registerTrack(killer, track, now)
-            local position = track.TimePosition
-            local st = trackState[track]
-
-            -- animacion nueva, o repetida (el tiempo vuelve a 0)
-            if not st or position < st.position - 0.1 then
-                st = {
-                    started = now - position,
-                    position = position,
-                    killer = killer,
-                    handled = false,
-                    reported = false,
-                    attack = isAttackTrack(track)
-                        and (not Settings.StrictM1 or m1LengthOk(killer, track)),
-                }
-                trackState[track] = st
-
-                if Settings.Debug then
-                    print("[BLOCK] anim:", killer.Name, "|",
-                        track.Animation and track.Animation.AnimationId or "?",
-                        "| largo:", string.format("%.2f", track.Length),
-                        "| M1:", tostring(st.attack))
-                end
-
-                if Settings.LearnEnabled and not st.attack then
-                    countUse(killer, track, st)
-                end
-            end
-
-            st.position = position
-
-            return st
-        end
-
-        -- AnimationPlayed avisa en el mismo instante en que llega la animacion,
-        -- sin esperar al siguiente frame (importa con ping alto o pocos FPS)
-        local function hookAnimator(killer, animator)
-            if hookedAnimators[animator] then return end
-
-            hookedAnimators[animator] = true
-
-            animConns[#animConns + 1] = animator.AnimationPlayed:Connect(function(track)
-                pcall(function()
-                    if not (Settings.BlockEnabled or Settings.LearnEnabled) then return end
-                    if not isActionTrack(track) then return end
-
-                    local killerRoot = killer:FindFirstChild("HumanoidRootPart")
-                    local root = getMyRoot()
-
-                    if not killerRoot or not root then return end
-
-                    local now = os.clock()
-                    local st = registerTrack(killer, track, now)
-
-                    if st.attack and Settings.BlockEnabled and not st.handled then
-                        evaluateAttack(killerRoot, track, st, root, now)
-                    end
-                end)
-            end)
-        end
-
-        -- lista de killers ya preparada (modelo, raiz, animator): se rehace 2 veces
-        -- por segundo en vez de buscar todo en cada frame
-        local killerCache = {}
-        local lastRefresh = 0
-        local lastLearnScan = 0
-        local NEAR_MARGIN = 12   -- por encima del rango: lag, modo rapido y killers que embisten
-
-        local function refreshKillers(now)
-            lastRefresh = now
-
-            local list = {}
-            local playersFolder = Workspace:FindFirstChild("Players")
-            local folder = playersFolder and playersFolder:FindFirstChild("Killers")
-
-            if folder then
-                for _, killer in ipairs(folder:GetChildren()) do
-                    local humanoid = killer:FindFirstChildOfClass("Humanoid")
-                    local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
-                    local killerRoot = killer:FindFirstChild("HumanoidRootPart")
-
-                    if killerRoot and animator then
-                        list[#list + 1] = {model = killer, root = killerRoot, animator = animator}
-                        hookAnimator(killer, animator)
-                    end
-                end
-            end
-
-            killerCache = list
-
-            -- olvida las animaciones que ya no suenan
-            for track in pairs(trackState) do
-                if not track.IsPlaying then
-                    trackState[track] = nil
-                end
-            end
-        end
-
-        local function scanTracks(entry, root, now, evaluate)
-            for _, track in ipairs(entry.animator:GetPlayingAnimationTracks()) do
-                if isActionTrack(track) then
-                    local st = registerTrack(entry.model, track, now)
-
-                    if evaluate and st.attack and Settings.BlockEnabled and not st.handled then
-                        evaluateAttack(entry.root, track, st, root, now)
-                    end
-                end
-            end
-        end
-
-        -- respaldo por frame: reintenta los filtros durante la ventana de deteccion.
-        -- Solo mira a los killers cercanos; el resto solo se escanea (10 veces por
-        -- segundo) para aprender M1 nuevos.
-        local function blockStep()
-            local now = os.clock()
-
-            if now - lastRefresh > 0.5 then
-                refreshKillers(now)
-            end
-
-            local root = getMyRoot()
-            if not root then return end
-
-            local learnDue = Settings.LearnEnabled and now - lastLearnScan > 0.1
-
-            if learnDue then
-                lastLearnScan = now
-            end
-
-            local nearLimit = Settings.BlockRange + NEAR_MARGIN
-            local myPosition = root.Position
-
-            for _, entry in ipairs(killerCache) do
-                local killerRoot = entry.root
-
-                if killerRoot.Parent and entry.animator.Parent then
-                    local near = Settings.BlockEnabled
-                        and (killerRoot.Position - myPosition).Magnitude <= nearLimit
-
-                    if near then
-                        scanTracks(entry, root, now, true)
-                    elseif learnDue then
-                        scanTracks(entry, root, now, false)
-                    end
-                end
-            end
-        end
-
-        local function refreshLoop()
-            useLog = {}
-            table.clear(trackState)
-
-            for _, connection in ipairs(animConns) do
-                connection:Disconnect()
-            end
-
-            animConns = {}
-            table.clear(hookedAnimators)
-            killerCache = {}
-            lastRefresh = 0
-
-            if blockConn then
-                blockConn:Disconnect()
-                blockConn = nil
-            end
-
-            if Settings.BlockEnabled or Settings.LearnEnabled then
-                blockConn = RunService.Heartbeat:Connect(function()
-                    pcall(blockStep)
-                end)
-            end
-        end
-
-        -- vigila tu vida (para aprender M1 y medir el impacto)
-        local lastHealth = 0
-
-        local function watchHealth(character)
-            if healthConn then
-                healthConn:Disconnect()
-                healthConn = nil
-            end
-
-            local humanoid = character:WaitForChild("Humanoid", 10)
-            if not humanoid then return end
-
-            lastHealth = humanoid.Health
-
-            healthConn = humanoid.HealthChanged:Connect(function(health)
-                local drop = lastHealth - health
-                lastHealth = health
-                if drop > 1 then
-                    pcall(onDamaged, drop)
-                end
-            end)
-        end
-
-        if LocalPlayer.Character then
-            task.spawn(watchHealth, LocalPlayer.Character)
-        end
-        charConn = LocalPlayer.CharacterAdded:Connect(function(character)
-            task.spawn(watchHealth, character)
-        end)
-
-
-        --==================================================
-        -- AUTO PARRY + CAM LOCK / BODY LOCK
-        -- El parry se activa SOLO cuando el boton Punch se pone amarillo
-        -- (ventana que se abre tras un Block, tuyo o del Auto Block).
-        -- El lock es una sola opcion y solo existe durante el parry.
-        -- Todo por eventos: coste cero en reposo.
-        --==================================================
-
-        local setParry
-
-        do
-            local punchObj = nil
-            local watched = {}
-            local prevYellow = setmetatable({}, {__mode = "k"})
-            local parryConns = {}
-            local lastParry = 0
-            local parryUntil = 0
-            local parryTarget = nil
-            local parryToken = 0
-            local lockBound = false
-            local lockActive = false
-            local lockLast = os.clock()
-
-            local function findAbilityButton(word)
-                local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
-                if not playerGui then return nil end
-
-                local best, bestScore = nil, 0
-                for _, d in ipairs(playerGui:GetDescendants()) do
-                    if d:IsA("GuiObject") then
-                        local name = string.lower(d.Name)
-                        local score = 0
-                        if name == word then
-                            score = d:IsA("GuiButton") and 4 or 3
-                        elseif string.find(name, word, 1, true) and d:IsA("GuiButton") then
-                            score = 1
-                        end
-                        if score > bestScore then
-                            best, bestScore = d, score
-                        end
-                    end
-                end
-                return best
-            end
-
-            -- killer vivo mas cercano dentro de LockRange
-            local function nearestKillerInRange()
-                local root = getMyRoot()
-                if not root then return nil end
-
-                local best, bestDistance = nil, Settings.LockRange
-
-                for _, killer in ipairs(getKillers()) do
-                    local killerRoot = killer:FindFirstChild("HumanoidRootPart")
-                    local humanoid = killer:FindFirstChildOfClass("Humanoid")
-
-                    if killerRoot and (not humanoid or humanoid.Health > 0) then
-                        local distance = (killerRoot.Position - root.Position).Magnitude
-                        if distance <= bestDistance then
-                            best, bestDistance = killerRoot, distance
-                        end
-                    end
-                end
-
-                return best
-            end
-
-            local function pressPunch(wait)
-                local button = punchObj
-                if not button or not button.Parent then return end
-
-                local function run()
-                    local ok, method = pcall(pressButton, button)
-                    if Settings.Debug then
-                        print("[PARRY] Punch pulsado via", ok and method or ("error: " .. tostring(method)))
-                    end
-                end
-
-                if wait <= 0 then
-                    task.spawn(run)
-                else
-                    task.delay(wait, run)
-                end
-            end
-
-            --==================================================
-            -- COLORES DEL BOTON PUNCH
-            --==================================================
-
-            local function isYellow(color)
-                local h, s, v = Color3.toHSV(color)
-
-                return h >= Settings.HueMin and h <= Settings.HueMax
-                    and s >= Settings.SatMin and v >= Settings.ValMin
-            end
-
-            local function refreshWatched()
-                if not punchObj or not punchObj.Parent then
-                    punchObj = findAbilityButton("punch")
-                end
-
-                watched = {}
-
-                if not punchObj then return end
-
-                watched[#watched + 1] = punchObj
-
-                for _, d in ipairs(punchObj:GetDescendants()) do
-                    watched[#watched + 1] = d
-                end
-
-                local parent = punchObj.Parent
-                if parent and parent:IsA("GuiObject") then
-                    watched[#watched + 1] = parent
-                end
-            end
-
-            --==================================================
-            -- CAM LOCK + BODY LOCK (solo mientras dura el parry)
-            --==================================================
-
-            local function stopLock()
-                if lockBound then
-                    lockBound = false
-                    pcall(function()
-                        RunService:UnbindFromRenderStep("MiniParryLock")
-                    end)
-                end
-
-                if lockActive then
-                    lockActive = false
-
-                    local character = LocalPlayer.Character
-                    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-
-                    if humanoid then
-                        humanoid.AutoRotate = true
-                    end
-                end
-            end
-
-            local function lockStep()
-                local now = os.clock()
-                local dt = math.clamp(now - lockLast, 0, 0.1)
-                lockLast = now
-
-                if now > parryUntil or not Settings.LockEnabled or not Settings.ParryEnabled then
-                    stopLock()
-                    return
-                end
-
+            -- AUTO SLASH: killer dentro de la distancia, Slash listo, en partida
+            if ShedState.AutoEnabled and playing and not cooling and now - lastPress >= ShedConfig.PressGuard then
                 local character = LocalPlayer.Character
                 local root = character and character:FindFirstChild("HumanoidRootPart")
-                local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 
-                if not root or not humanoid then return end
+                if root then
+                    local killer, distance = nearestKiller(root, ShedConfig.Distance)
+                    local target = killer and pressTarget()
 
-                local target = parryTarget
+                    if target then
+                        lastPress = now
+                        dbg("AUTO SLASH ->", killer.Name, string.format("a %.1f studs", distance))
 
-                if not target or not target.Parent then
-                    target = nearestKillerInRange()
-                end
-
-                if not target then return end
-
-                lockActive = true
-
-                local velocity = Vector3.new(
-                    target.AssemblyLinearVelocity.X, 0, target.AssemblyLinearVelocity.Z
-                )
-                local aim = target.Position + velocity * Settings.LockPrediction
-
-                local camera = Workspace.CurrentCamera
-                if camera then
-                    camera.CFrame = CFrame.lookAt(camera.CFrame.Position, aim)
-                end
-
-                local flat = Vector3.new(aim.X, root.Position.Y, aim.Z)
-
-                if (flat - root.Position).Magnitude > 0.5 then
-                    humanoid.AutoRotate = false
-
-                    local goal = CFrame.lookAt(root.Position, flat)
-                    local alpha = 1 - math.exp(-Settings.LockSpeed * dt)
-
-                    root.CFrame = root.CFrame:Lerp(goal, alpha)
-                end
-            end
-
-            local function startLock()
-                if lockBound or not Settings.LockEnabled then return end
-
-                lockBound = true
-                lockLast = os.clock()
-
-                pcall(function()
-                    RunService:BindToRenderStep(
-                        "MiniParryLock", Enum.RenderPriority.Last.Value + 1, lockStep
-                    )
-                end)
-            end
-
-            --==================================================
-            -- PARRY
-            --==================================================
-
-            local function onYellow(why)
-                local now = os.clock()
-
-                if now - lastParry < Settings.ParryGuard then
-                    return
-                end
-
-                local killerRoot = nearestKillerInRange()
-
-                if not killerRoot then
-                    if Settings.Debug then
-                        print("[PARRY] amarillo (" .. why .. ") pero no hay killer cerca")
-                    end
-                    return
-                end
-
-                lastParry = now
-                parryTarget = killerRoot
-                parryUntil = now + Settings.ParryDelay + Settings.LockTime
-
-                if Settings.Debug then
-                    print("[PARRY] amarillo detectado en", why, "-> parry")
-                end
-
-                startLock()
-                pressPunch(Settings.ParryDelay)
-            end
-
-            --==================================================
-            -- VIGILANCIA POR EVENTOS (solo reacciona cuando cambia un color)
-            --==================================================
-
-            local function stopWatching()
-                for _, connection in ipairs(parryConns) do
-                    pcall(function()
-                        connection:Disconnect()
-                    end)
-                end
-
-                parryConns = {}
-                table.clear(prevYellow)
-            end
-
-            local function readOne(inst, prop)
-                local ok, value = pcall(function()
-                    if prop == "GradientColor" then
-                        return inst.Color.Keypoints[1].Value
-                    end
-
-                    if prop == "StrokeColor" then
-                        return inst.Color
-                    end
-
-                    if prop == "BackgroundColor3" and inst.BackgroundTransparency >= 0.95 then
-                        return nil
-                    end
-
-                    return inst[prop]
-                end)
-
-                return ok and value or nil
-            end
-
-            -- {nombre interno, propiedad que se vigila}
-            local function watchProps(inst)
-                local list = {}
-
-                if inst:IsA("GuiObject") then
-                    list[#list + 1] = {"BackgroundColor3", "BackgroundColor3"}
-
-                    if inst:IsA("ImageLabel") or inst:IsA("ImageButton") then
-                        list[#list + 1] = {"ImageColor3", "ImageColor3"}
-                    end
-
-                    if inst:IsA("TextLabel") or inst:IsA("TextButton") or inst:IsA("TextBox") then
-                        list[#list + 1] = {"TextColor3", "TextColor3"}
-                    end
-                elseif inst:IsA("UIStroke") then
-                    list[#list + 1] = {"StrokeColor", "Color"}
-                elseif inst:IsA("UIGradient") then
-                    list[#list + 1] = {"GradientColor", "Color"}
-                end
-
-                return list
-            end
-
-            local function watchOne(inst)
-                if prevYellow[inst] then return end
-
-                local prev = {}
-                prevYellow[inst] = prev
-
-                for _, pair in ipairs(watchProps(inst)) do
-                    local prop, signal = pair[1], pair[2]
-                    local color = readOne(inst, prop)
-
-                    -- estado inicial: no dispara nada aunque ya sea amarillo
-                    prev[prop] = color ~= nil and isYellow(color)
-
-                    local ok, connection = pcall(function()
-                        return inst:GetPropertyChangedSignal(signal):Connect(function()
-                            local current = readOne(inst, prop)
-                            local yellow = current ~= nil and isYellow(current)
-                            local was = prev[prop]
-
-                            prev[prop] = yellow
-
-                            -- solo el paso de "no amarillo" a "amarillo"
-                            if yellow and not was and Settings.ParryEnabled then
-                                pcall(onYellow, inst.Name .. "." .. prop)
-                            end
+                        -- primero se fija al killer (aimlock automatico) y luego se pulsa el Slash
+                        triggerLock("auto slash", 0)
+                        task.spawn(function()
+                            pcall(pressButton, target)
                         end)
-                    end)
-
-                    if ok then
-                        parryConns[#parryConns + 1] = connection
                     end
                 end
             end
-
-            local function startWatching()
-                stopWatching()
-                refreshWatched()
-
-                if not punchObj then return end
-
-                for _, inst in ipairs(watched) do
-                    watchOne(inst)
-                end
-
-                -- elementos que el juego cree despues dentro del Punch
-                parryConns[#parryConns + 1] = punchObj.DescendantAdded:Connect(function(d)
-                    watched[#watched + 1] = d
-                    watchOne(d)
-                end)
-            end
-
-            setParry = function(value)
-                Settings.ParryEnabled = value
-                parryToken += 1
-
-                stopWatching()
-                stopLock()
-                parryUntil = 0
-
-                if value then
-                    local token = parryToken
-
-                    -- vigilante ligero: solo reconecta si el boton desaparece o no existe
-                    task.spawn(function()
-                        while Settings.ParryEnabled and parryToken == token do
-                            if not punchObj or not punchObj.Parent or #parryConns == 0 then
-                                pcall(startWatching)
-                            end
-
-                            task.wait(1.5)
-                        end
-                    end)
-                end
-            end
-
         end
 
-        GuestGroup:AddToggle("GuestAutoBlock", {
-            Text = "Auto Block",
-            Tooltip = "Presses Block when a nearby killer starts a basic attack (M1).",
+        local function onInput(input)
+            if not ShedState.AimEnabled then return end
+
+            local kind = input.UserInputType
+            if kind ~= Enum.UserInputType.Touch and kind ~= Enum.UserInputType.MouseButton1 then return end
+
+            local position = Vector2.new(input.Position.X, input.Position.Y)
+
+            if ShedConfig.Debug then
+                -- muestra que botones de habilidad hay bajo tu dedo (para ver si es el Slash)
+                local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+                if playerGui then
+                    for _, object in ipairs(playerGui:GetGuiObjectsAtPosition(position.X, position.Y)) do
+                        local path = object:GetFullName()
+                        if string.find(string.lower(path), "ability", 1, true) then
+                            dbg("toque sobre:", path)
+                        end
+                    end
+                end
+            end
+
+            if touchedSlash(position) and not cooldownLeft() then
+                triggerLock("boton", 1)
+            end
+        end
+
+        -- la vigilancia corre mientras alguna de las dos funciones este activa
+        local function refreshConnections()
+            local wanted = ShedState.AimEnabled or ShedState.AutoEnabled
+
+            if wanted and not pollConn then
+                warnedMissing = false
+                wasPlaying = false
+                lastCooling = nil
+                slashRaw, slashContainer = nil, nil
+                refreshSlash()
+
+                pollConn = RunService.Heartbeat:Connect(function()
+                    pcall(poll)
+                end)
+                inputConn = UserInputService.InputBegan:Connect(function(input)
+                    pcall(onInput, input)
+                end)
+            elseif not wanted and pollConn then
+                pollConn:Disconnect()
+                pollConn = nil
+
+                if inputConn then
+                    inputConn:Disconnect()
+                    inputConn = nil
+                end
+
+                setLocked(false)
+            end
+        end
+
+        --==================================================
+        -- UI (todo dentro de una sola caja plegable)
+        --==================================================
+
+        ShedGroup:AddToggle("SlashAimlock", {
+            Text = "Slash Aimlock",
+            Tooltip = "Locks your body and camera on the nearest killer when YOU use Slash.",
             Default = false,
             Callback = function(Value)
-                Settings.BlockEnabled = Value
-                warned = false
-                refreshLoop()
+                ShedState.AimEnabled = Value
+                refreshConnections()
             end,
         })
 
-        GuestGroup:AddToggle("GuestStrictM1", {
-            Text = "M1 Only",
-            Tooltip = "Only blocks known or learned M1 animations that last as long as that killer's normal M1. Ignores abilities.",
-            Default = Settings.StrictM1,
-            Callback = function(Value) Settings.StrictM1 = Value end,
-        })
-
-        GuestGroup:AddToggle("GuestLearnOnHit", {
-            Text = "Learn On Hit",
-            Tooltip = "Off by default: abilities can hit you too and might be learned as an M1 by mistake.",
-            Default = Settings.LearnOnHit,
-            Callback = function(Value) Settings.LearnOnHit = Value end,
-        })
-
-        GuestGroup:AddToggle("GuestLearnM1", {
-            Text = "Skin Scanner [Killer]",
-            Tooltip = "Learns the M1 of new skins when the animation repeats or when you get hit. Saved in MiniBlock/Data.json.",
-            Default = Settings.LearnEnabled,
+        ShedGroup:AddSlider("SlashLockDistance", {
+            Text = "Max distance",
+            Default = ShedConfig.MaxDistance,
+            Min = 10,
+            Max = 100,
+            Rounding = 0,
+            Suffix = " studs",
             Callback = function(Value)
-                Settings.LearnEnabled = Value
-                refreshLoop()
+                ShedConfig.MaxDistance = Value
             end,
         })
 
-        GuestGroup:AddSlider("GuestMaxM1Length", {
-            Text = "M1 Max Duration (s)",
-            Default = Settings.MaxM1Length, Min = 0.5, Max = 1.5, Rounding = 2,
-            Callback = function(Value) Settings.MaxM1Length = Value end,
+        ShedGroup:AddSlider("SlashLockTime", {
+            Text = "Lock time",
+            Default = ShedConfig.LockTime,
+            Min = 0.5,
+            Max = 3,
+            Rounding = 1,
+            Suffix = " s",
+            Callback = function(Value)
+                ShedConfig.LockTime = Value
+            end,
         })
 
-        GuestGroup:AddSlider("GuestBlockRange", {
-            Text = "Block Range (studs)",
-            Default = Settings.BlockRange, Min = 5, Max = 15, Rounding = 0,
-            Callback = function(Value) Settings.BlockRange = Value end,
-        })
-
-        GuestGroup:AddSlider("GuestBlockDelay", {
-            Text = "Block Delay (s)",
-            Default = Settings.BlockDelay, Min = 0, Max = 0.5, Rounding = 2,
-            Callback = function(Value) Settings.BlockDelay = Value end,
-        })
-
-        GuestTiming:AddToggle("GuestPreciseTiming", {
-            Text = "Precise Timing",
-            Tooltip = "Waits for the moment of impact and only blocks if the killer is still swinging, close and facing you. Impact time is measured when you get hit.",
+        ShedGroup:AddToggle("AutoSlash", {
+            Text = "Auto Slash",
+            Tooltip = "Presses Slash automatically when a killer gets within the distance below. It also turns the aimlock on by itself.",
             Default = false,
-            Callback = function(Value) Settings.PreciseTiming = Value end,
+            Callback = function(Value)
+                ShedState.AutoEnabled = Value
+                refreshConnections()
+            end,
         })
 
-        GuestTiming:AddToggle("GuestPingComp", {
-            Text = "Ping Compensation",
-            Tooltip = "Presses Block earlier based on your ping so it reaches the server in time.",
-            Default = Settings.PingComp,
-            Callback = function(Value) Settings.PingComp = Value end,
+        ShedGroup:AddSlider("AutoSlashDistance", {
+            Text = "Distance",
+            Default = ShedConfig.Distance,
+            Min = 3,
+            Max = 30,
+            Rounding = 1,
+            Suffix = " studs",
+            Callback = function(Value)
+                ShedConfig.Distance = Value
+            end,
         })
 
-        GuestTiming:AddSlider("GuestBlockLead", {
-            Text = "Block Lead (s)",
-            Default = Settings.BlockLead, Min = 0, Max = 0.3, Rounding = 2,
-            Callback = function(Value) Settings.BlockLead = Value end,
-        })
-
-        GuestTiming:AddToggle("GuestFastAttacks", {
-            Text = "Fast Attack Mode",
-            Tooltip = "For very fast M1s: doesn't wait for the killer to face you and widens the range slightly, so Block fires instantly.",
-            Default = Settings.FastAttacks,
-            Callback = function(Value) Settings.FastAttacks = Value end,
-        })
-
-        GuestTiming:AddToggle("GuestLagComp", {
-            Text = "Lag Compensation",
-            Tooltip = "With high ping the killer looks farther away and turns late. Widens range and angle so filters don't delay Block.",
-            Default = Settings.LagComp,
-            Callback = function(Value) Settings.LagComp = Value end,
-        })
-
-        GuestTiming:AddToggle("GuestFacingCheck", {
-            Text = "Face Check",
-            Default = Settings.FacingCheck,
-            Callback = function(Value) Settings.FacingCheck = Value end,
-        })
-
-        GuestTiming:AddToggle("GuestWallCheck", {
-            Text = "Wall Check",
-            Default = Settings.WallCheck,
-            Callback = function(Value) Settings.WallCheck = Value end,
-        })
-
-        GuestParry:AddToggle("GuestAutoParry", {
-            Text = "Auto Parry",
-            Tooltip = "Presses Punch only when the Punch button turns yellow (after a Block, yours or Auto Block's).",
+        ShedGroup:AddToggle("ShedletskyDebug", {
+            Text = "Debug",
+            Tooltip = "Prints what the script detects and does to the console.",
             Default = false,
-            Callback = function(Value) setParry(Value) end,
-        })
-
-        GuestParry:AddToggle("GuestCamBodyLock", {
-            Text = "Parry Lock",
-            Tooltip = "Aims camera and body at the killer ONLY during the parry. Does nothing outside the parry.",
-            Default = false,
-            Callback = function(Value) Settings.LockEnabled = Value end,
-        })
-
-        GuestParry:AddSlider("GuestParryDelay", {
-            Text = "Punch Delay (s)",
-            Default = Settings.ParryDelay, Min = 0, Max = 0.3, Rounding = 2,
-            Callback = function(Value) Settings.ParryDelay = Value end,
-        })
-
-        GuestParry:AddSlider("GuestLockTime", {
-            Text = "Lock Time (s)",
-            Default = Settings.LockTime, Min = 0.2, Max = 1, Rounding = 2,
-            Callback = function(Value) Settings.LockTime = Value end,
-        })
-
-        GuestParry:AddSlider("GuestLockSpeed", {
-            Text = "Lock Speed",
-            Default = Settings.LockSpeed, Min = 20, Max = 100, Rounding = 0,
-            Callback = function(Value) Settings.LockSpeed = Value end,
-        })
-
-        GuestParry:AddSlider("GuestLockRange", {
-            Text = "Lock Range (studs)",
-            Default = Settings.LockRange, Min = 10, Max = 40, Rounding = 0,
-            Callback = function(Value) Settings.LockRange = Value end,
+            Callback = function(Value)
+                ShedConfig.Debug = Value
+            end,
         })
 
         pcall(function()
             Library:OnUnload(function()
-                Settings.BlockEnabled = false
-                Settings.LearnEnabled = false
-                Settings.LockEnabled = false
-                setParry(false)
-                refreshLoop()
-                if healthConn then healthConn:Disconnect() end
-                if charConn then charConn:Disconnect() end
+                ShedState.AimEnabled = false
+                ShedState.AutoEnabled = false
+                refreshConnections()
             end)
         end)
-
-        refreshLoop()
         end)
 
-        if not guestOk then
-            warn("GUEST 1337: " .. tostring(guestErr))
+        if not shedOk then
+            warn("SHEDLETSKY: " .. tostring(shedErr))
         end
     end
 
-    finishGuest()
+    finishShed()
+
 end
 
 --==================================================
