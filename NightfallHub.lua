@@ -969,6 +969,7 @@ local function ensureESP(model, isKiller)
     highlight.OutlineTransparency = 0
     highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
     highlight.Adornee = model
+    highlight.Archivable = false -- Clone() no copia el ESP a las alucinaciones
     highlight.Parent = model
 
     local billboard = Instance.new("BillboardGui")
@@ -978,6 +979,7 @@ local function ensureESP(model, isKiller)
     billboard.Size = UDim2.fromOffset(220, 60)
     billboard.StudsOffset = Vector3.new(0, 3.5, 0)
     billboard.MaxDistance = math.huge
+    billboard.Archivable = false -- Clone() no copia el ESP a las alucinaciones
     billboard.Parent = root
 
     local label = Instance.new("TextLabel")
@@ -988,6 +990,7 @@ local function ensureESP(model, isKiller)
     label.TextColor3 = color
     label.TextStrokeTransparency = 0.4
     label.Text = ""
+    label.Archivable = false
     label.Parent = billboard
 
     data = {
