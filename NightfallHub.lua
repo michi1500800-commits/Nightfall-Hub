@@ -1090,7 +1090,27 @@ local function scanESP()
             return
         end
 
-        for _, model in ipairs(folder:GetChildren()) do
+        local models = folder:GetChildren()
+
+        -- Las alucinaciones de Noli son copias falsas del killer que NO
+        -- pertenecen a ningun jugador. Solo se muestran los killers reales.
+        -- (Si ninguno pasa el filtro, se muestran todos para no quedar ciegos.)
+        if isKiller then
+            local real = {}
+
+            for _, candidate in ipairs(models) do
+                if candidate:IsA("Model")
+                    and Players:GetPlayerFromCharacter(candidate) then
+                    real[#real + 1] = candidate
+                end
+            end
+
+            if #real > 0 then
+                models = real
+            end
+        end
+
+        for _, model in ipairs(models) do
             if model:IsA("Model") then
                 local data = ensureESP(model, isKiller)
 
