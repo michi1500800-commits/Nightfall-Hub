@@ -5171,6 +5171,211 @@ ESPMain:AddToggle("ESPGifts", {
     end,
 })
 
+--==================================================
+-- ESP [Hallucinations] NOLI
+-- (en su propia funcion para no gastar locales del script)
+--==================================================
+
+;(function()
+    local enabled = false
+    local running = false
+    local objects = {}
+    local color = Color3.fromRGB(180, 80, 255)
+    local keywords = {"fake", "hallucin", "mirage"}
+
+    local function remove(model)
+        local data = objects[model]
+
+        if data then
+            pcall(function() data.Highlight:Destroy() end)
+            pcall(function() data.Billboard:Destroy() end)
+            objects[model] = nil
+        end
+    end
+
+    local function clear()
+        for model in pairs(objects) do
+            remove(model)
+        end
+    end
+
+    local function find()
+        local found = {}
+        local playersFolder = Workspace:FindFirstChild("Players")
+        local killers = playersFolder
+            and playersFolder:FindFirstChild("Killers")
+
+        -- copias de Noli: modelos en Killers que no son de ningun jugador
+        -- (solo si tambien hay un killer real)
+        if killers then
+            local fakes = {}
+            local hasReal = false
+
+            for _, model in ipairs(killers:GetChildren()) do
+                if model:IsA("Model") then
+                    if Players:GetPlayerFromCharacter(model) then
+                        hasReal = true
+                    else
+                        fakes[#fakes + 1] = model
+                    end
+                end
+            end
+
+            if hasReal then
+                for _, model in ipairs(fakes) do
+                    found[model] = "Fake Noli"
+                end
+            end
+        end
+
+        -- generadores e items falsos: se detectan por el nombre
+        local map = Workspace:FindFirstChild("Map")
+        local ingame = map and map:FindFirstChild("Ingame")
+
+        if ingame then
+            for _, object in ipairs(ingame:GetDescendants()) do
+                if object:IsA("Model") then
+                    local name = string.lower(object.Name)
+
+                    for _, word in ipairs(keywords) do
+                        if string.find(name, word, 1, true) then
+                            found[object] = object.Name
+                            break
+                        end
+                    end
+                end
+            end
+        end
+
+        return found
+    end
+
+    local function ensure(model)
+        local root = model:FindFirstChild("HumanoidRootPart")
+            or model.PrimaryPart
+            or model:FindFirstChildWhichIsA("BasePart", true)
+
+        if not root then
+            return nil
+        end
+
+        local data = objects[model]
+
+        if data and data.Root == root
+            and data.Highlight.Parent and data.Billboard.Parent then
+            return data
+        end
+
+        remove(model)
+
+        local highlight = Instance.new("Highlight")
+        highlight.Name = "ESPHallucination"
+        highlight.FillTransparency = 0.75
+        highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+        highlight.Adornee = model
+        highlight.Archivable = false
+        highlight.Parent = model
+
+        local billboard = Instance.new("BillboardGui")
+        billboard.Name = "ESPHallucinationLabel"
+        billboard.Adornee = root
+        billboard.AlwaysOnTop = true
+        billboard.Size = UDim2.fromOffset(220, 60)
+        billboard.StudsOffset = Vector3.new(0, 3.5, 0)
+        billboard.Archivable = false
+        billboard.Parent = root
+
+        local label = Instance.new("TextLabel")
+        label.BackgroundTransparency = 1
+        label.Size = UDim2.fromScale(1, 1)
+        label.Font = Enum.Font.GothamBold
+        label.TextStrokeTransparency = 0.4
+        label.Parent = billboard
+
+        data = {Highlight = highlight, Billboard = billboard,
+            Label = label, Root = root}
+        objects[model] = data
+
+        return data
+    end
+
+    local function scan()
+        local character = LocalPlayer.Character
+        local myRoot = character
+            and character:FindFirstChild("HumanoidRootPart")
+        local found = find()
+
+        for model, title in pairs(found) do
+            local data = ensure(model)
+
+            if data then
+                local text = "[HALLUCINATION]\n" .. title
+
+                if ESPSettings.ShowDistance and myRoot then
+                    text = text .. " [" .. math.floor(
+                        (data.Root.Position - myRoot.Position).Magnitude
+                    ) .. "m]"
+                end
+
+                data.Highlight.FillColor = color
+                data.Highlight.OutlineColor = color
+                data.Highlight.Enabled = ESPSettings.Highlight
+                data.Label.TextColor3 = color
+                data.Label.TextSize = ESPSettings.TextSize
+                data.Label.Text = text
+            end
+        end
+
+        for model in pairs(objects) do
+            if not found[model] or not model.Parent then
+                remove(model)
+            end
+        end
+    end
+
+    ESPMain:AddToggle("ESPHallucinations", {
+        Text = "ESP [Hallucinations]",
+        Tooltip = "Noli: fake clones, generators and items.",
+        Default = false,
+
+        Callback = function(Value)
+            enabled = Value
+
+            if not Value then
+                clear()
+                return
+            end
+
+            if running then
+                return
+            end
+
+            running = true
+
+            task.spawn(function()
+                while enabled do
+                    pcall(scan)
+                    task.wait(0.5)
+                end
+
+                running = false
+                clear()
+            end)
+        end,
+    })
+
+    pcall(function()
+        ESPStyle:AddLabel("Hallucination Color"):AddColorPicker("ESPHallucinationColor", {
+            Default = color,
+            Title = "Hallucination Color",
+
+            Callback = function(Value)
+                color = Value
+            end,
+        })
+    end)
+end)()
+
 ESPMain:AddSlider("EventScanRate", {
     Text = "Scan Rate (s)",
     Tooltip = "Backup scan. New gifts are detected instantly by event.",
