@@ -5312,10 +5312,12 @@ ESPMain:AddToggle("ESPGifts", {
             local data = ensure(model)
 
             if data then
-                local text = "[HALLUCINATION]\n" .. title
+                local text = title == "Fake Noli" and "ESP [Hallucinations] Noli"
+                    or title == "Fake Generator" and "Fake [Generator]"
+                    or title
 
                 if ESPSettings.ShowDistance and myRoot then
-                    text = text .. " [" .. math.floor(
+                    text = text .. "\n[" .. math.floor(
                         (data.Root.Position - myRoot.Position).Magnitude
                     ) .. "m]"
                 end
@@ -5337,7 +5339,7 @@ ESPMain:AddToggle("ESPGifts", {
     end
 
     ESPMain:AddToggle("ESPHallucinations", {
-        Text = "ESP [Hallucinations]",
+        Text = "ESP [Hallucinations] Noli",
         Tooltip = "Noli: fake clones, generators and items.",
         Default = false,
 
