@@ -3737,6 +3737,9 @@ MainGroup:AddSlider("AccelFactor", {
             local container = found
             while container.Parent and container.Parent:IsA("GuiObject") do
                 if mentionsOther(container.Parent) then break end
+                -- no subir a marcos grandes: si no, tocar cualquier parte cuenta como Slash
+                local size = container.Parent.AbsoluteSize
+                if size.X > 180 or size.Y > 180 then break end
                 container = container.Parent
             end
 
@@ -4108,6 +4111,130 @@ MainGroup:AddSlider("AccelFactor", {
                 ShedConfig.Distance = Value
             end,
         })
+
+        ;(function()
+            local enabled, running = false, false
+            local minDistance = 50
+            local button, lastFind, lastPress = nil, 0, 0
+
+            local function findButton()
+                local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+                if not playerGui then return nil end
+
+                local found, bestScore = nil, 0
+
+                for _, d in ipairs(playerGui:GetDescendants()) do
+                    if d:IsA("GuiObject") then
+                        local text = (d:IsA("TextLabel") or d:IsA("TextButton"))
+                            and string.lower(d.Text) or ""
+                        local score = 0
+
+                        if string.find(string.lower(d.Name), "chicken", 1, true) then
+                            score = d:IsA("GuiButton") and 3 or 2
+                        elseif string.find(text, "chicken", 1, true) then
+                            score = 1
+                        end
+
+                        if score > bestScore then
+                            found, bestScore = d, score
+                        end
+                    end
+                end
+
+                return found
+            end
+
+            -- numero de cooldown visible dentro del boton
+            local function onCooldown()
+                local holder = button
+
+                if holder:IsA("TextLabel") and holder.Parent:IsA("GuiObject") then
+                    holder = holder.Parent
+                end
+
+                for _, d in ipairs(holder:GetDescendants()) do
+                    if d:IsA("TextLabel") and d.Visible and d.TextTransparency < 1 then
+                        local text = string.gsub(string.lower(d.Text), "%s", "")
+                        local n = tonumber(string.match(text, "^(%d+%.?%d*)s?$") or "")
+
+                        -- ignora contadores pequenos sin decimales ni "s"
+                        if n and n > 0 and (string.find(text, "[%.s]") or n > 3) then
+                            return true
+                        end
+                    end
+                end
+
+                return false
+            end
+
+            local function check()
+                if not inRound() then return end
+
+                local character = LocalPlayer.Character
+                local root = character and character:FindFirstChild("HumanoidRootPart")
+                local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+
+                if not root or not humanoid or humanoid.Health <= 0 then return end
+                if humanoid.Health > humanoid.MaxHealth * 0.5 then return end
+
+                local killer, distance = nearestKiller(root, math.huge)
+                if not killer or distance < minDistance then return end
+
+                local now = os.clock()
+                if now - lastPress < 3 then return end
+
+                if (not button or not button.Parent) and now - lastFind > 1.5 then
+                    lastFind = now
+                    button = findButton()
+                end
+
+                if not button or not button.Parent or onCooldown() then return end
+
+                lastPress = now
+
+                local target = button:IsA("GuiButton") and button
+                    or button:FindFirstChildWhichIsA("GuiButton", true)
+                    or button:FindFirstAncestorWhichIsA("GuiButton")
+                    or button
+
+                pressButton(target)
+            end
+
+            ShedGroup:AddToggle("AutoFriedChicken", {
+                Text = "Auto Fried Chicken",
+                Tooltip = "Heals at 50% HP or less, only if the killer is far enough.",
+                Default = false,
+
+                Callback = function(Value)
+                    enabled = Value
+                    if not Value or running then return end
+
+                    running = true
+
+                    task.spawn(function()
+                        while enabled do
+                            pcall(check)
+                            task.wait(0.25)
+                        end
+
+                        running = false
+                    end)
+                end,
+            })
+
+            ShedGroup:AddSlider("ChickenDistance", {
+                Text = "Chicken Safe Distance",
+                Default = 50,
+                Min = 10,
+                Max = 150,
+                Rounding = 0,
+                Suffix = " studs",
+
+                Callback = function(Value)
+                    minDistance = Value
+                end,
+            })
+        end)()
 
         ShedGroup:AddToggle("ShedletskyDebug", {
             Text = "Debug",
@@ -5312,7 +5439,7 @@ ESPMain:AddToggle("ESPGifts", {
             local data = ensure(model)
 
             if data then
-                local text = title == "Fake Noli" and "ESP [Hallucinations] Noli"
+                local text = title == "Fake Noli" and "[Hallucinations]"
                     or title == "Fake Generator" and "Fake [Generator]"
                     or title
 
