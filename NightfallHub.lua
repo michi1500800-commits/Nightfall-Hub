@@ -1243,12 +1243,14 @@ local function isGeneratorModel(object)
         return false
     end
 
-    -- ignora submodelos dentro de otro Generator
+    -- ignora submodelos dentro de otro Generator o de un FakeGenerator
     local parent = object.Parent
 
     while parent and parent ~= Workspace do
         if parent:IsA("Model")
-            and string.lower(parent.Name) == "generator" then
+            and (string.lower(parent.Name) == "generator"
+                or string.lower(parent.Name) == "fakegenerator"
+                or parent:GetAttribute("GeneratorType") == "Fake") then
             return false
         end
 
@@ -5239,7 +5241,8 @@ ESPMain:AddToggle("ESPGifts", {
 
                     for _, word in ipairs(keywords) do
                         if string.find(name, word, 1, true) then
-                            found[object] = object.Name
+                            found[object] = object.Name == "FakeGenerator"
+                                and "Fake Generator" or object.Name
                             break
                         end
                     end
