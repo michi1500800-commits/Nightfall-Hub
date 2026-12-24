@@ -5394,6 +5394,7 @@ end)()
             if data then
                 pcall(function() data.Highlight:Destroy() end)
                 pcall(function() data.Billboard:Destroy() end)
+                pcall(function() data.Wire:Destroy() end)
                 objects[object] = nil
             end
         end
@@ -5407,10 +5408,44 @@ end)()
                 return false
             end
             local name = string.lower(object.Name)
+            if string.find(name, "effectrange", 1, true) then return false end
             for _, word in ipairs(words) do
                 if string.find(name, word, 1, true) then return true end
             end
             return false
+        end
+
+        -- puntos mas separados del tripwire (las dos puntas del cable)
+        local function wireEnds(object)
+            local points = {}
+            local parts = object:GetDescendants()
+            table.insert(parts, object)
+
+            for _, part in ipairs(parts) do
+                if part:IsA("BasePart") then
+                    local size = part.Size
+                    local half = Vector3.new(size.X / 2, 0, 0)
+                    if size.Y > size.X and size.Y > size.Z then
+                        half = Vector3.new(0, size.Y / 2, 0)
+                    elseif size.Z > size.X then
+                        half = Vector3.new(0, 0, size.Z / 2)
+                    end
+                    table.insert(points, part.CFrame:PointToWorldSpace(half))
+                    table.insert(points, part.CFrame:PointToWorldSpace(-half))
+                end
+            end
+
+            local first, second, longest = nil, nil, 0
+            for i = 1, #points do
+                for j = i + 1, #points do
+                    local length = (points[i] - points[j]).Magnitude
+                    if length > longest then
+                        first, second, longest = points[i], points[j], length
+                    end
+                end
+            end
+
+            return first, second, longest
         end
 
         local function scan()
@@ -5475,6 +5510,28 @@ end)()
 
                 if data and root then
                     local text = object.Name
+                    local lower = string.lower(text)
+
+                    if string.find(lower, "sentry", 1, true) then
+                        text = "Builderman Sentry"
+                    elseif string.find(lower, "dispenser", 1, true) then
+                        text = "Builderman Dispenser"
+                    elseif string.find(lower, "tripwire", 1, true) then
+                        local first, second, length = wireEnds(object)
+                        if first then
+                            if not (data.Wire and data.Wire.Parent) then
+                                local wire = Instance.new("BoxHandleAdornment")
+                                wire.Adornee = workspace.Terrain
+                                wire.AlwaysOnTop = true
+                                wire.ZIndex = 1
+                                wire.Parent = root
+                                data.Wire = wire
+                            end
+                            data.Wire.CFrame = CFrame.lookAt((first + second) / 2, second)
+                            data.Wire.Size = Vector3.new(0.2, 0.2, length)
+                            data.Wire.Color3 = color
+                        end
+                    end
                     if ESPSettings.ShowDistance and myRoot then
                         text = text .. "\n[" .. math.floor(
                             (root.Position - myRoot.Position).Magnitude) .. "m]"
