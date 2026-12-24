@@ -6385,6 +6385,230 @@ end
 --==================================================
 
 local SettingsTab = Window:AddTab("Settings", "settings")
+;(function()
+    local box = SettingsTab:AddRightGroupbox("Extras", "sparkles")
+    local gui, running = nil, false
+    local stats, seen = {}, setmetatable({}, {__mode = "k"})
+
+    local order = {
+        {key = "exp", title = "EXP", color = Color3.fromRGB(98, 200, 255),
+            card = Color3.fromRGB(13, 33, 71), prefix = ""},
+        {key = "money", title = "Money", color = Color3.fromRGB(111, 227, 154),
+            card = Color3.fromRGB(12, 42, 44), prefix = "$"},
+        {key = "malice", title = "Malice", color = Color3.fromRGB(255, 122, 147),
+            card = Color3.fromRGB(44, 18, 48), prefix = ""},
+    }
+
+    -- nombres posibles de cada dato dentro de PlayerData
+    local names = {money = "money", killerchance = "malice",
+        malice = "malice", exp = "exp", xp = "exp", experience = "exp"}
+
+    local function make(class, props, parent)
+        local object = Instance.new(class)
+        for key, value in pairs(props) do object[key] = value end
+        object.Parent = parent
+        return object
+    end
+
+    local function round(object, radius)
+        make("UICorner", {CornerRadius = UDim.new(0, radius)}, object)
+    end
+
+    local function text(parent, props)
+        props.BackgroundTransparency = 1
+        props.Font = props.Font or Enum.Font.GothamBold
+        return make("TextLabel", props, parent)
+    end
+
+    -- solo suma lo que sube (gastar dinero o perder malicia no resta)
+    local function read()
+        local data = LocalPlayer:FindFirstChild("PlayerData")
+        if not data then return end
+
+        for _, value in ipairs(data:GetDescendants()) do
+            local key = names[string.lower(value.Name)]
+            if key and value:IsA("ValueBase") then
+                local now = tonumber(value.Value)
+                if now then
+                    local stat = stats[key]
+                    stat.found = true
+
+                    local before = seen[value]
+                    if before then
+                        local gain = now - before
+                        -- al subir de nivel la EXP vuelve a empezar
+                        if gain < 0 and key == "exp" then gain = now end
+                        if gain > 0 then
+                            stat.total += gain
+                            stat.last = gain
+                        end
+                    end
+                    seen[value] = now
+                end
+            end
+        end
+    end
+
+    local function format(number, prefix)
+        return prefix .. tostring(math.floor(number * 100 + 0.5) / 100)
+    end
+
+    local function destroy()
+        running = false
+        if gui then gui:Destroy() gui = nil end
+    end
+
+    local function create()
+        destroy()
+        table.clear(seen)
+        for _, item in ipairs(order) do
+            stats[item.key] = {total = 0, last = 0, found = false}
+        end
+
+        gui = Instance.new("ScreenGui")
+        gui.Name = "NightfallSession"
+        gui.ResetOnSpawn = false
+        gui.DisplayOrder = 997
+        local ok = pcall(function()
+            gui.Parent = gethui and gethui() or game:GetService("CoreGui")
+        end)
+        if not ok then gui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
+
+        local main = make("Frame", {
+            Size = UDim2.fromOffset(200, 192),
+            Position = UDim2.new(0, 12, 0.3, 0),
+            BackgroundColor3 = Color3.fromRGB(7, 13, 34),
+            BorderSizePixel = 0,
+            ClipsDescendants = true,
+            Active = true,
+        }, gui)
+        round(main, 14)
+        make("UIStroke", {Color = Color3.fromRGB(0, 110, 255), Thickness = 2}, main)
+
+        local header = make("Frame", {
+            Size = UDim2.new(1, 0, 0, 34),
+            BackgroundColor3 = Color3.fromRGB(15, 28, 69),
+            BorderSizePixel = 0,
+            Active = true,
+        }, main)
+
+        text(header, {Text = "\u{263E} NIGHTFALL", TextSize = 13,
+            TextColor3 = Color3.fromRGB(234, 244, 255),
+            Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -44, 1, 0),
+            TextXAlignment = Enum.TextXAlignment.Left})
+
+        local mini = make("TextButton", {Text = "-", TextSize = 20,
+            Font = Enum.Font.GothamBold, BackgroundTransparency = 1,
+            TextColor3 = Color3.fromRGB(143, 180, 240),
+            Position = UDim2.new(1, -34, 0, 0),
+            Size = UDim2.fromOffset(34, 34)}, header)
+
+        local small = false
+        mini.Activated:Connect(function()
+            small = not small
+            main.Size = UDim2.fromOffset(200, small and 34 or 192)
+            mini.Text = small and "+" or "-"
+        end)
+
+        local labels = {}
+        for index, item in ipairs(order) do
+            local card = make("Frame", {
+                Position = UDim2.fromOffset(8, 42 + (index - 1) * 49),
+                Size = UDim2.new(1, -16, 0, 43),
+                BackgroundColor3 = item.card,
+                BorderSizePixel = 0,
+            }, main)
+            round(card, 10)
+
+            text(card, {Text = item.title, TextSize = 13, TextColor3 = item.color,
+                Position = UDim2.fromOffset(10, 0), Size = UDim2.new(0.4, 0, 1, 0),
+                TextXAlignment = Enum.TextXAlignment.Left})
+
+            labels[item.key] = {
+                total = text(card, {TextSize = 19, TextColor3 = item.color,
+                    Position = UDim2.new(0.4, 0, 0, 3),
+                    Size = UDim2.new(0.6, -10, 0, 22),
+                    TextXAlignment = Enum.TextXAlignment.Right}),
+                last = text(card, {TextSize = 10, Font = Enum.Font.Gotham,
+                    TextColor3 = Color3.fromRGB(157, 179, 221),
+                    Position = UDim2.new(0.4, 0, 0, 26),
+                    Size = UDim2.new(0.6, -10, 0, 13),
+                    TextXAlignment = Enum.TextXAlignment.Right}),
+            }
+        end
+
+        -- arrastrar desde el titulo
+        local dragging, startInput, startPos = nil, nil, nil
+        header.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.Touch
+                or input.UserInputType == Enum.UserInputType.MouseButton1 then
+                dragging, startInput, startPos = input, input.Position, main.Position
+                input.Changed:Connect(function()
+                    if input.UserInputState == Enum.UserInputState.End then
+                        dragging = nil
+                    end
+                end)
+            end
+        end)
+        header.InputChanged:Connect(function(input)
+            if dragging and (input == dragging
+                or input.UserInputType == Enum.UserInputType.MouseMovement) then
+                local delta = input.Position - startInput
+                main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X,
+                    startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+            end
+        end)
+
+        running = true
+        local current = gui
+        task.spawn(function()
+            while running and gui == current do
+                pcall(read)
+                for _, item in ipairs(order) do
+                    local stat, label = stats[item.key], labels[item.key]
+                    label.total.Text = stat.found
+                        and format(stat.total, item.prefix) or "?"
+                    label.last.Text = not stat.found and "not found"
+                        or stat.last > 0 and ("last +" .. format(stat.last, item.prefix))
+                        or "waiting..."
+                end
+                task.wait(1)
+            end
+        end)
+    end
+
+    box:AddToggle("SessionPanel", {
+        Text = "Session Panel",
+        Tooltip = "EXP, money and malice earned since you turned it on.",
+        Default = false,
+        Callback = function(Value)
+            if Value then create() else destroy() end
+        end,
+    })
+
+    box:AddButton("Copy PlayerData (debug)", function()
+        local data = LocalPlayer:FindFirstChild("PlayerData")
+        if not data or not setclipboard then return end
+        local lines = {}
+        for _, value in ipairs(data:GetDescendants()) do
+            if value:IsA("ValueBase") then
+                table.insert(lines, value:GetFullName() .. " = " .. tostring(value.Value))
+            end
+        end
+        setclipboard(table.concat(lines, "\n"))
+        Library:Notify({Title = "Copied", Description = #lines .. " values", Time = 3})
+    end)
+
+    box:AddToggle("PerformanceMode", {
+        Text = "Performance Mode (Coming soon)",
+        Default = false,
+        Disabled = true,
+        DisabledTooltip = "Coming soon",
+    })
+
+    pcall(function() Library:OnUnload(destroy) end)
+end)()
+
 local NotifyGroup = SettingsTab:AddLeftGroupbox("Notifications")
 
 NotifyGroup:AddToggle("NotifyCustom", {
