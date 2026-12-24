@@ -4115,6 +4115,13 @@ MainGroup:AddSlider("AccelFactor", {
         ;(function()
             local enabled, running = false, false
             local minDistance = 50
+            local healPercent = 50
+            local statusLabel
+            local function status(text)
+                if statusLabel then
+                    pcall(function() statusLabel:SetText("Chicken: " .. text) end)
+                end
+            end
             local button, lastFind, lastPress = nil, 0, 0
 
             local function findButton()
@@ -4167,18 +4174,49 @@ MainGroup:AddSlider("AccelFactor", {
                 return false
             end
 
+            -- true si el killer te ve o viene hacia ti
+            local function isHunting(killer, character, root)
+                local killerRoot = killer:FindFirstChild("HumanoidRootPart")
+                if not killerRoot then return true end
+
+                local head = killer:FindFirstChild("Head") or killerRoot
+                local toMe = root.Position - killerRoot.Position
+                local direction = toMe.Unit
+
+                local params = RaycastParams.new()
+                params.FilterType = Enum.RaycastFilterType.Exclude
+                params.FilterDescendantsInstances = {killer, character}
+
+                local clear = not workspace:Raycast(
+                    head.Position, root.Position - head.Position, params)
+
+                local looking = killerRoot.CFrame.LookVector:Dot(direction) > 0.4
+                local approaching =
+                    killerRoot.AssemblyLinearVelocity:Dot(direction) > 8
+
+                return (looking and clear) or approaching
+            end
+
             local function check()
-                if not inRound() then return end
+                if not inRound() then return status("not in round") end
 
                 local character = LocalPlayer.Character
                 local root = character and character:FindFirstChild("HumanoidRootPart")
                 local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 
-                if not root or not humanoid or humanoid.Health <= 0 then return end
-                if humanoid.Health > humanoid.MaxHealth * 0.5 then return end
+                if not root or not humanoid or humanoid.Health <= 0 then return status("no character") end
+
+                local hp = math.floor(humanoid.Health / humanoid.MaxHealth * 100)
+                if hp > healPercent then return status("HP " .. hp .. "%, waiting") end
 
                 local killer, distance = nearestKiller(root, math.huge)
-                if not killer or distance < minDistance then return end
+                if not killer then return status("no killer found") end
+                if distance < minDistance then
+                    return status("killer too close (" .. math.floor(distance) .. " studs)")
+                end
+                if isHunting(killer, character, root) then
+                    return status("killer sees or chases you")
+                end
 
                 local now = os.clock()
                 if now - lastPress < 3 then return end
@@ -4188,7 +4226,10 @@ MainGroup:AddSlider("AccelFactor", {
                     button = findButton()
                 end
 
-                if not button or not button.Parent or onCooldown() then return end
+                if not button or not button.Parent then return status("button not found") end
+                if onCooldown() then return status("on cooldown") end
+
+                status("eating (HP " .. hp .. "%)")
 
                 lastPress = now
 
@@ -4202,7 +4243,7 @@ MainGroup:AddSlider("AccelFactor", {
 
             ShedGroup:AddToggle("AutoFriedChicken", {
                 Text = "Auto Fried Chicken",
-                Tooltip = "Heals at 50% HP or less, only if the killer is far enough.",
+                Tooltip = "Heals at the chosen HP, only if the killer is far and not seeing or chasing you.",
                 Default = false,
 
                 Callback = function(Value)
@@ -4219,6 +4260,21 @@ MainGroup:AddSlider("AccelFactor", {
 
                         running = false
                     end)
+                end,
+            })
+
+            statusLabel = ShedGroup:AddLabel("Chicken: off", true)
+
+            ShedGroup:AddSlider("ChickenHealth", {
+                Text = "Heal at HP",
+                Default = 50,
+                Min = 10,
+                Max = 95,
+                Rounding = 0,
+                Suffix = "%",
+
+                Callback = function(Value)
+                    healPercent = Value
                 end,
             })
 
