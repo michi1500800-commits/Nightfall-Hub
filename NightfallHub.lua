@@ -3272,8 +3272,8 @@ local ScriptInfo = {
 }
 
 -- fondo y color por defecto
-Library.HubBackground = "rbxassetid://125576364969026"
-Library.HubAccent = Color3.fromRGB(215, 35, 230)
+Library.HubBackground = "rbxassetid://119080564480079"
+Library.HubAccent = Color3.fromRGB(0, 110, 255)
 Library.Scheme.AccentColor = Library.HubAccent
 Library.Scheme.BackgroundImage = Library.HubBackground
 
@@ -6514,10 +6514,10 @@ local addonsOk, addonsErr = pcall(function()
 
     ThemeManager:SetDefaultTheme({
         FontColor = Color3.new(1, 1, 1),
-        MainColor = Color3.fromRGB(22, 14, 34),
+        MainColor = Color3.fromRGB(14, 22, 44),
         AccentColor = Library.HubAccent,
-        BackgroundColor = Color3.fromRGB(10, 6, 18),
-        OutlineColor = Color3.fromRGB(70, 30, 95),
+        BackgroundColor = Color3.fromRGB(6, 10, 24),
+        OutlineColor = Color3.fromRGB(30, 58, 110),
     })
     ThemeManager.BuiltInThemes["Default"][2].BackgroundImage = Library.HubBackground
     Library.Scheme.BackgroundImage = Library.HubBackground
