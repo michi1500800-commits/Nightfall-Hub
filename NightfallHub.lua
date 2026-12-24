@@ -3271,7 +3271,14 @@ local ScriptInfo = {
     BugFixes = {},
 }
 
+-- fondo y color por defecto
+Library.HubBackground = "rbxassetid://125576364969026"
+Library.HubAccent = Color3.fromRGB(215, 35, 230)
+Library.Scheme.AccentColor = Library.HubAccent
+Library.Scheme.BackgroundImage = Library.HubBackground
+
 local Window = Library:CreateWindow({
+    BackgroundImage = Library.HubBackground,
     Title = ScriptInfo.Name,
     Footer = "v" .. ScriptInfo.Version .. " | Forsaken",
     ToggleKeybind = Enum.KeyCode.RightControl,
@@ -6505,8 +6512,24 @@ local addonsOk, addonsErr = pcall(function()
     ThemeManager:SetFolder("NightfallHub")
     SaveManager:SetFolder("NightfallHub/Forsaken")
 
+    ThemeManager:SetDefaultTheme({
+        FontColor = Color3.new(1, 1, 1),
+        MainColor = Color3.fromRGB(22, 14, 34),
+        AccentColor = Library.HubAccent,
+        BackgroundColor = Color3.fromRGB(10, 6, 18),
+        OutlineColor = Color3.fromRGB(70, 30, 95),
+    })
+    ThemeManager.BuiltInThemes["Default"][2].BackgroundImage = Library.HubBackground
+    Library.Scheme.BackgroundImage = Library.HubBackground
+
     SaveManager:BuildConfigSection(SettingsTab)
     ThemeManager:ApplyToTab(SettingsTab)
+
+    -- si el usuario no guardo un tema propio, pone el fondo del hub
+    local _, hasSavedTheme = ThemeManager:GetDefaultTheme()
+    if not hasSavedTheme and Library.Options.BackgroundImage then
+        Library.Options.BackgroundImage:SetValue(Library.HubBackground)
+    end
 
     SaveManager:LoadAutoloadConfig()
 end)
