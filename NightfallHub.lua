@@ -4112,186 +4112,6 @@ MainGroup:AddSlider("AccelFactor", {
             end,
         })
 
-        ;(function()
-            local enabled, running = false, false
-            local minDistance = 50
-            local healPercent = 50
-            local statusLabel
-            local function status(text)
-                if statusLabel then
-                    pcall(function() statusLabel:SetText("Chicken: " .. text) end)
-                end
-            end
-            local button, lastFind, lastPress = nil, 0, 0
-
-            local function findButton()
-                local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
-                if not playerGui then return nil end
-
-                local found, bestScore = nil, 0
-
-                for _, d in ipairs(playerGui:GetDescendants()) do
-                    if d:IsA("GuiObject") then
-                        local text = (d:IsA("TextLabel") or d:IsA("TextButton"))
-                            and string.lower(d.Text) or ""
-                        local score = 0
-
-                        if string.find(string.lower(d.Name), "chicken", 1, true) then
-                            score = d:IsA("GuiButton") and 3 or 2
-                        elseif string.find(text, "chicken", 1, true) then
-                            score = 1
-                        end
-
-                        if score > bestScore then
-                            found, bestScore = d, score
-                        end
-                    end
-                end
-
-                return found
-            end
-
-            -- numero de cooldown visible dentro del boton
-            local function onCooldown()
-                local holder = button
-
-                if holder:IsA("TextLabel") and holder.Parent:IsA("GuiObject") then
-                    holder = holder.Parent
-                end
-
-                for _, d in ipairs(holder:GetDescendants()) do
-                    if d:IsA("TextLabel") and d.Visible and d.TextTransparency < 1 then
-                        local text = string.gsub(string.lower(d.Text), "%s", "")
-                        local n = tonumber(string.match(text, "^(%d+%.?%d*)s?$") or "")
-
-                        -- ignora contadores pequenos sin decimales ni "s"
-                        if n and n > 0 and (string.find(text, "[%.s]") or n > 3) then
-                            return true
-                        end
-                    end
-                end
-
-                return false
-            end
-
-            -- true si el killer te ve o viene hacia ti
-            local function isHunting(killer, character, root)
-                local killerRoot = killer:FindFirstChild("HumanoidRootPart")
-                if not killerRoot then return true end
-
-                local head = killer:FindFirstChild("Head") or killerRoot
-                local toMe = root.Position - killerRoot.Position
-                local direction = toMe.Unit
-
-                local params = RaycastParams.new()
-                params.FilterType = Enum.RaycastFilterType.Exclude
-                params.FilterDescendantsInstances = {killer, character}
-
-                local clear = not workspace:Raycast(
-                    head.Position, root.Position - head.Position, params)
-
-                local looking = killerRoot.CFrame.LookVector:Dot(direction) > 0.4
-                local approaching =
-                    killerRoot.AssemblyLinearVelocity:Dot(direction) > 8
-
-                return (looking and clear) or approaching
-            end
-
-            local function check()
-                if not inRound() then return status("not in round") end
-
-                local character = LocalPlayer.Character
-                local root = character and character:FindFirstChild("HumanoidRootPart")
-                local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-
-                if not root or not humanoid or humanoid.Health <= 0 then return status("no character") end
-
-                local hp = math.floor(humanoid.Health / humanoid.MaxHealth * 100)
-                if hp > healPercent then return status("HP " .. hp .. "%, waiting") end
-
-                local killer, distance = nearestKiller(root, math.huge)
-                if not killer then return status("no killer found") end
-                if distance < minDistance then
-                    return status("killer too close (" .. math.floor(distance) .. " studs)")
-                end
-                if isHunting(killer, character, root) then
-                    return status("killer sees or chases you")
-                end
-
-                local now = os.clock()
-                if now - lastPress < 3 then return end
-
-                if (not button or not button.Parent) and now - lastFind > 1.5 then
-                    lastFind = now
-                    button = findButton()
-                end
-
-                if not button or not button.Parent then return status("button not found") end
-                if onCooldown() then return status("on cooldown") end
-
-                status("eating (HP " .. hp .. "%)")
-
-                lastPress = now
-
-                local target = button:IsA("GuiButton") and button
-                    or button:FindFirstChildWhichIsA("GuiButton", true)
-                    or button:FindFirstAncestorWhichIsA("GuiButton")
-                    or button
-
-                pressButton(target)
-            end
-
-            ShedGroup:AddToggle("AutoFriedChicken", {
-                Text = "Auto Fried Chicken",
-                Tooltip = "Heals at the chosen HP, only if the killer is far and not seeing or chasing you.",
-                Default = false,
-
-                Callback = function(Value)
-                    enabled = Value
-                    if not Value or running then return end
-
-                    running = true
-
-                    task.spawn(function()
-                        while enabled do
-                            pcall(check)
-                            task.wait(0.25)
-                        end
-
-                        running = false
-                    end)
-                end,
-            })
-
-            statusLabel = ShedGroup:AddLabel("Chicken: off", true)
-
-            ShedGroup:AddSlider("ChickenHealth", {
-                Text = "Heal at HP",
-                Default = 50,
-                Min = 10,
-                Max = 95,
-                Rounding = 0,
-                Suffix = "%",
-
-                Callback = function(Value)
-                    healPercent = Value
-                end,
-            })
-
-            ShedGroup:AddSlider("ChickenDistance", {
-                Text = "Chicken Safe Distance",
-                Default = 50,
-                Min = 10,
-                Max = 150,
-                Rounding = 0,
-                Suffix = " studs",
-
-                Callback = function(Value)
-                    minDistance = Value
-                end,
-            })
-        end)()
-
         ShedGroup:AddToggle("ShedletskyDebug", {
             Text = "Debug",
             Tooltip = "Prints what the script detects and does to the console.",
@@ -5562,6 +5382,143 @@ ESPMain:AddToggle("ESPGifts", {
             end,
         })
     end)
+end)()
+
+;(function()
+    local function addNameESP(id, title, tooltip, color, words)
+        local enabled, running = false, false
+        local objects = {}
+
+        local function remove(object)
+            local data = objects[object]
+            if data then
+                pcall(function() data.Highlight:Destroy() end)
+                pcall(function() data.Billboard:Destroy() end)
+                objects[object] = nil
+            end
+        end
+
+        local function clear()
+            for object in pairs(objects) do remove(object) end
+        end
+
+        local function matches(object)
+            if not (object:IsA("Model") or object:IsA("BasePart")) then
+                return false
+            end
+            local name = string.lower(object.Name)
+            for _, word in ipairs(words) do
+                if string.find(name, word, 1, true) then return true end
+            end
+            return false
+        end
+
+        local function scan()
+            local found = {}
+            local map = Workspace:FindFirstChild("Map")
+            local ingame = map and map:FindFirstChild("Ingame")
+
+            local function consider(object)
+                if not matches(object) then return end
+                -- evita marcar tambien las piezas de adentro
+                local parent = object.Parent
+                while parent and parent ~= Workspace do
+                    if matches(parent) then return end
+                    parent = parent.Parent
+                end
+                found[object] = true
+            end
+
+            for _, object in ipairs(Workspace:GetChildren()) do consider(object) end
+            if ingame then
+                for _, object in ipairs(ingame:GetDescendants()) do consider(object) end
+            end
+
+            local character = LocalPlayer.Character
+            local myRoot = character and character:FindFirstChild("HumanoidRootPart")
+
+            for object in pairs(found) do
+                local root = object:IsA("BasePart") and object
+                    or object:FindFirstChild("HumanoidRootPart")
+                    or object.PrimaryPart
+                    or object:FindFirstChildWhichIsA("BasePart", true)
+                local data = objects[object]
+
+                if root and not (data and data.Root == root
+                    and data.Highlight.Parent and data.Billboard.Parent) then
+                    remove(object)
+
+                    local highlight = Instance.new("Highlight")
+                    highlight.FillTransparency = 0.75
+                    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+                    highlight.Adornee = object
+                    highlight.Parent = object
+
+                    local billboard = Instance.new("BillboardGui")
+                    billboard.Adornee = root
+                    billboard.AlwaysOnTop = true
+                    billboard.Size = UDim2.fromOffset(220, 50)
+                    billboard.StudsOffset = Vector3.new(0, 3, 0)
+                    billboard.Parent = root
+
+                    local label = Instance.new("TextLabel")
+                    label.BackgroundTransparency = 1
+                    label.Size = UDim2.fromScale(1, 1)
+                    label.Font = Enum.Font.GothamBold
+                    label.TextStrokeTransparency = 0.4
+                    label.Parent = billboard
+
+                    data = {Highlight = highlight, Billboard = billboard,
+                        Label = label, Root = root}
+                    objects[object] = data
+                end
+
+                if data and root then
+                    local text = object.Name
+                    if ESPSettings.ShowDistance and myRoot then
+                        text = text .. "\n[" .. math.floor(
+                            (root.Position - myRoot.Position).Magnitude) .. "m]"
+                    end
+                    data.Highlight.FillColor = color
+                    data.Highlight.OutlineColor = color
+                    data.Highlight.Enabled = ESPSettings.Highlight
+                    data.Label.TextColor3 = color
+                    data.Label.TextSize = ESPSettings.TextSize
+                    data.Label.Text = text
+                end
+            end
+
+            for object in pairs(objects) do
+                if not found[object] or not object.Parent then remove(object) end
+            end
+        end
+
+        ESPMain:AddToggle(id, {
+            Text = title,
+            Tooltip = tooltip,
+            Default = false,
+            Callback = function(Value)
+                enabled = Value
+                if not Value then clear() return end
+                if running then return end
+                running = true
+                task.spawn(function()
+                    while enabled do
+                        pcall(scan)
+                        task.wait(0.5)
+                    end
+                    running = false
+                    clear()
+                end)
+            end,
+        })
+    end
+
+    addNameESP("ESPMinions", "ESP [Minions]", "c00lkidd and 1x1x1x1 minions.",
+        Color3.fromRGB(255, 90, 180), {"pizzadeliveryrig", "mafia", "zombie"})
+
+    addNameESP("ESPTraps", "ESP [Traps]", "Taph traps, sentry and dispenser.",
+        Color3.fromRGB(255, 160, 40), {"tripwire", "tripmine", "sentry", "dispenser"})
 end)()
 
 ESPMain:AddSlider("EventScanRate", {
