@@ -5415,37 +5415,50 @@ end)()
             return false
         end
 
-        -- puntos mas separados del tripwire (las dos puntas del cable)
+        -- las dos puntas del cable
         local function wireEnds(object)
-            local points = {}
-            local parts = object:GetDescendants()
-            table.insert(parts, object)
+            local parts = {}
+            if object:IsA("BasePart") then parts[1] = object end
+            for _, part in ipairs(object:GetDescendants()) do
+                if part:IsA("BasePart") then table.insert(parts, part) end
+            end
 
+            -- los dos ganchos: las piezas mas separadas
+            local first, second, span = nil, nil, 0
+            for i = 1, #parts do
+                for j = i + 1, #parts do
+                    local length = (parts[i].Position - parts[j].Position).Magnitude
+                    if length > span then
+                        first, second, span = parts[i].Position, parts[j].Position, length
+                    end
+                end
+            end
+
+            -- si hay una pieza visible y larga, ese es el cable: se usa su eje
+            local best = 0
+            local wireA, wireB
             for _, part in ipairs(parts) do
-                if part:IsA("BasePart") then
-                    local size = part.Size
-                    local half = Vector3.new(size.X / 2, 0, 0)
-                    if size.Y > size.X and size.Y > size.Z then
-                        half = Vector3.new(0, size.Y / 2, 0)
-                    elseif size.Z > size.X then
-                        half = Vector3.new(0, 0, size.Z / 2)
-                    end
-                    table.insert(points, part.CFrame:PointToWorldSpace(half))
-                    table.insert(points, part.CFrame:PointToWorldSpace(-half))
+                local size = part.Size
+                local long = math.max(size.X, size.Y, size.Z)
+                if part.Transparency < 1 and long > best and long >= span * 0.7 then
+                    local half = Vector3.new(
+                        size.X == long and long / 2 or 0,
+                        (size.X ~= long and size.Y == long) and long / 2 or 0,
+                        (size.X ~= long and size.Y ~= long) and long / 2 or 0)
+                    best = long
+                    wireA = part.CFrame:PointToWorldSpace(half)
+                    wireB = part.CFrame:PointToWorldSpace(-half)
                 end
             end
 
-            local first, second, longest = nil, nil, 0
-            for i = 1, #points do
-                for j = i + 1, #points do
-                    local length = (points[i] - points[j]).Magnitude
-                    if length > longest then
-                        first, second, longest = points[i], points[j], length
-                    end
-                end
-            end
+            if wireA then return wireA, wireB, best end
+            if not first then return nil end
 
-            return first, second, longest
+            -- sin pieza de cable: se une gancho con gancho, a la misma altura
+            local height = (first.Y + second.Y) / 2
+            first = Vector3.new(first.X, height, first.Z)
+            second = Vector3.new(second.X, height, second.Z)
+            return first, second, (first - second).Magnitude
         end
 
         local function scan()
@@ -5517,6 +5530,7 @@ end)()
                     elseif string.find(lower, "dispenser", 1, true) then
                         text = "Builderman Dispenser"
                     elseif string.find(lower, "tripwire", 1, true) then
+                        text = "TaphTripwire"
                         local first, second, length = wireEnds(object)
                         if first then
                             if not (data.Wire and data.Wire.Parent) then
