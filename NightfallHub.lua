@@ -1408,11 +1408,29 @@ local function scanGenESP()
     local alive = {}
 
     for _, model in ipairs(findGenerators()) do
-        local data = ensureGenESP(model)
+        local progress = getGeneratorProgress(model)
+        GenSettings.Pending = GenSettings.Pending
+            or setmetatable({}, {__mode = "k"})
 
-        if data then
-            alive[model] = true
-            updateGenESP(model, data, myRoot)
+        if progress and progress >= 100 then
+            -- completado: avisar una vez y dejar de marcarlo
+            if GenSettings.Pending[model] then
+                GenSettings.Pending[model] = nil
+                if GenSettings.Notify then
+                    pcall(GenSettings.Notify)
+                end
+            end
+        else
+            if progress then
+                GenSettings.Pending[model] = true
+            end
+
+            local data = ensureGenESP(model)
+
+            if data then
+                alive[model] = true
+                updateGenESP(model, data, myRoot)
+            end
         end
     end
 
@@ -5137,10 +5155,15 @@ ESPMain:AddToggle("ESPSurvivors", {
 
 ESPMain:AddToggle("ESPGenerators", {
     Text = "ESP [Generators]",
-    Tooltip = "Highlights generators and their progress.",
+    Tooltip = "Highlights unfinished generators and notifies on completion.",
     Default = false,
 
     Callback = function(Value)
+        -- Library se carga despues de scanGenESP, por eso se conecta aqui
+        GenSettings.Notify = function()
+            Library:Notify({Title = "GENERATOR",
+                Description = "A generator was completed!", Time = 4})
+        end
         setGenESP(Value)
     end,
 })
@@ -5409,6 +5432,10 @@ end)()
             end
             local name = string.lower(object.Name)
             if string.find(name, "effectrange", 1, true) then return false end
+            -- trampas de John Doe: se llaman exactamente "shadow"
+            if name == "shadow" and table.find(words, "tripwire") then
+                return true
+            end
             for _, word in ipairs(words) do
                 if string.find(name, word, 1, true) then return true end
             end
@@ -5525,7 +5552,14 @@ end)()
                     local text = object.Name
                     local lower = string.lower(text)
 
-                    if string.find(lower, "sentry", 1, true) then
+                    if string.find(lower, "pizzadeliveryrig", 1, true)
+                        or string.find(lower, "mafia", 1, true) then
+                        text = "Minion [Coolkidd]"
+                    elseif string.find(lower, "zombie", 1, true) then
+                        text = "Minion [1x1x1x1]"
+                    elseif lower == "shadow" then
+                        text = "Trap [John Doe]"
+                    elseif string.find(lower, "sentry", 1, true) then
                         text = "Builderman Sentry"
                     elseif string.find(lower, "dispenser", 1, true) then
                         text = "Builderman Dispenser"
@@ -5588,7 +5622,7 @@ end)()
     addNameESP("ESPMinions", "ESP [Minions]", "c00lkidd and 1x1x1x1 minions.",
         Color3.fromRGB(255, 90, 180), {"pizzadeliveryrig", "mafia", "zombie"})
 
-    addNameESP("ESPTraps", "ESP [Traps]", "Taph traps, sentry and dispenser.",
+    addNameESP("ESPTraps", "ESP [Traps]", "Taph and John Doe traps, sentry and dispenser.",
         Color3.fromRGB(255, 160, 40), {"tripwire", "tripmine", "sentry", "dispenser"})
 end)()
 
