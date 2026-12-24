@@ -5364,6 +5364,11 @@ ESPMain:AddToggle("ESPGifts", {
         end
     end
 
+    -- el selector de color se crea abajo, junto a los demas
+    ESPSettings.SetHallucinationColor = function(Value)
+        color = Value
+    end
+
     ESPMain:AddToggle("ESPHallucinations", {
         Text = "ESP [Hallucinations] Noli",
         Tooltip = "Noli: fake clones, generators and items.",
@@ -5395,16 +5400,6 @@ ESPMain:AddToggle("ESPGifts", {
         end,
     })
 
-    pcall(function()
-        ESPStyle:AddLabel("Hallucination Color"):AddColorPicker("ESPHallucinationColor", {
-            Default = color,
-            Title = "Hallucination Color",
-
-            Callback = function(Value)
-                color = Value
-            end,
-        })
-    end)
 end)()
 
 ;(function()
@@ -5433,7 +5428,7 @@ end)()
             local name = string.lower(object.Name)
             if string.find(name, "effectrange", 1, true) then return false end
             -- trampas de John Doe: se llaman exactamente "shadow"
-            if name == "shadow" and table.find(words, "tripwire") then
+            if name == "shadow" and table.find(words, "=shadow") then
                 return true
             end
             for _, word in ipairs(words) do
@@ -5588,6 +5583,10 @@ end)()
                     data.Highlight.OutlineColor = color
                     data.Highlight.Enabled = ESPSettings.Highlight
                     data.Label.TextColor3 = color
+                    -- borde blanco si el color es oscuro, para poder leerlo
+                    data.Label.TextStrokeColor3 =
+                        (color.R + color.G + color.B < 0.9)
+                        and Color3.new(1, 1, 1) or Color3.new(0, 0, 0)
                     data.Label.TextSize = ESPSettings.TextSize
                     data.Label.Text = text
                 end
@@ -5617,13 +5616,21 @@ end)()
                 end)
             end,
         })
+    
+        return function(Value)
+            color = Value
+        end
     end
 
     addNameESP("ESPMinions", "ESP [Minions]", "c00lkidd and 1x1x1x1 minions.",
         Color3.fromRGB(255, 90, 180), {"pizzadeliveryrig", "mafia", "zombie"})
 
-    addNameESP("ESPTraps", "ESP [Traps]", "Taph and John Doe traps, sentry and dispenser.",
+    ESPSettings.SetTrapColor = addNameESP("ESPTraps", "ESP [Traps]", "Taph traps, sentry and dispenser.",
         Color3.fromRGB(255, 160, 40), {"tripwire", "tripmine", "sentry", "dispenser"})
+
+    ESPSettings.SetJohnColor = addNameESP("ESPTrapsJohnDoe",
+        "ESP [Traps] John Doe", "John Doe footprint traps.",
+        Color3.fromRGB(0, 0, 0), {"=shadow"})
 end)()
 
 ESPMain:AddSlider("EventScanRate", {
@@ -5785,6 +5792,26 @@ pcall(function()
         end,
     })
 end)
+
+for _, item in ipairs({
+    {"Hallucination Color", "ESPHallucinationColor",
+        Color3.fromRGB(180, 80, 255), "SetHallucinationColor"},
+    {"Color Traps [Taph]", "ESPTrapColor",
+        Color3.fromRGB(255, 160, 40), "SetTrapColor"},
+    {"Color Traps [John Doe]", "ESPJohnDoeColor",
+        Color3.fromRGB(0, 0, 0), "SetJohnColor"},
+}) do
+    pcall(function()
+        ESPStyle:AddLabel(item[1]):AddColorPicker(item[2], {
+            Default = item[3],
+            Title = item[1],
+
+            Callback = function(Value)
+                ESPSettings[item[4]](Value)
+            end,
+        })
+    end)
+end
 
 --==================================================
 -- PESTANA ESTAMINA
