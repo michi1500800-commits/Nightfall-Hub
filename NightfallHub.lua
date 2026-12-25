@@ -6425,27 +6425,48 @@ local SettingsTab = Window:AddTab("Settings", "settings")
         local data = LocalPlayer:FindFirstChild("PlayerData")
         if not data then return end
 
-        for _, value in ipairs(data:GetDescendants()) do
-            local key = names[string.lower(value.Name)]
-            if key and value:IsA("ValueBase") then
-                local now = tonumber(value.Value)
-                if now then
-                    local stat = stats[key]
-                    stat.found = true
+        local function track(object, id, name, raw)
+            local key = names[string.lower(name)]
+            local now = key and tonumber(raw)
+            if not now then return end
 
-                    local before = seen[value]
-                    if before then
-                        local gain = now - before
-                        -- al subir de nivel la EXP vuelve a empezar
-                        if gain < 0 and key == "exp" then gain = now end
-                        if gain > 0 then
-                            stat.total += gain
-                            stat.last = gain
-                        end
-                    end
-                    seen[value] = now
+            local stat = stats[key]
+            stat.found = true
+
+            seen[object] = seen[object] or {}
+            local before = seen[object][id]
+            if before then
+                local gain = now - before
+                -- al subir de nivel la EXP vuelve a empezar
+                if gain < 0 and key == "exp" then gain = now end
+                if gain > 0 then
+                    stat.total += gain
+                    stat.last = gain
                 end
             end
+            seen[object][id] = now
+        end
+
+        for _, object in ipairs(data:GetDescendants()) do
+            if object:IsA("ValueBase") then
+                track(object, "Value", object.Name, object.Value)
+            end
+            for name, raw in pairs(object:GetAttributes()) do
+                track(object, name, name, raw)
+            end
+        end
+    end
+
+    -- hay partida mientras exista el mapa en Ingame
+    local function inMatch()
+        local map = workspace:FindFirstChild("Map")
+        local ingame = map and map:FindFirstChild("Ingame")
+        return ingame ~= nil and ingame:FindFirstChild("Map") ~= nil
+    end
+
+    local function resetTotals()
+        for _, stat in pairs(stats) do
+            stat.total, stat.last = 0, 0
         end
     end
 
@@ -6475,65 +6496,68 @@ local SettingsTab = Window:AddTab("Settings", "settings")
         if not ok then gui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
 
         local main = make("Frame", {
-            Size = UDim2.fromOffset(200, 192),
+            Size = UDim2.fromOffset(186, 70),
             Position = UDim2.new(0, 12, 0.3, 0),
             BackgroundColor3 = Color3.fromRGB(7, 13, 34),
             BorderSizePixel = 0,
-            ClipsDescendants = true,
             Active = true,
         }, gui)
-        round(main, 14)
-        make("UIStroke", {Color = Color3.fromRGB(0, 110, 255), Thickness = 2}, main)
+        round(main, 10)
+        make("UIStroke", {Color = Color3.fromRGB(0, 110, 255), Thickness = 1.5}, main)
 
+        -- el titulo no tiene fondo propio, asi las esquinas quedan redondas
         local header = make("Frame", {
-            Size = UDim2.new(1, 0, 0, 34),
-            BackgroundColor3 = Color3.fromRGB(15, 28, 69),
-            BorderSizePixel = 0,
+            Size = UDim2.new(1, 0, 0, 22),
+            BackgroundTransparency = 1,
             Active = true,
         }, main)
 
-        text(header, {Text = "\u{263E} NIGHTFALL", TextSize = 13,
+        text(header, {Text = "NIGHTFALL", TextSize = 11,
             TextColor3 = Color3.fromRGB(234, 244, 255),
-            Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -44, 1, 0),
+            Position = UDim2.fromOffset(8, 0), Size = UDim2.new(1, -34, 1, 0),
             TextXAlignment = Enum.TextXAlignment.Left})
 
-        local mini = make("TextButton", {Text = "-", TextSize = 20,
+        local mini = make("TextButton", {Text = "-", TextSize = 18,
             Font = Enum.Font.GothamBold, BackgroundTransparency = 1,
             TextColor3 = Color3.fromRGB(143, 180, 240),
-            Position = UDim2.new(1, -34, 0, 0),
-            Size = UDim2.fromOffset(34, 34)}, header)
+            Position = UDim2.new(1, -28, 0, 0),
+            Size = UDim2.fromOffset(28, 22)}, header)
+
+        local body = make("Frame", {
+            Position = UDim2.fromOffset(0, 22),
+            Size = UDim2.new(1, 0, 0, 48),
+            BackgroundTransparency = 1,
+        }, main)
 
         local small = false
         mini.Activated:Connect(function()
             small = not small
-            main.Size = UDim2.fromOffset(200, small and 34 or 192)
+            body.Visible = not small
+            main.Size = UDim2.fromOffset(186, small and 22 or 70)
             mini.Text = small and "+" or "-"
         end)
 
         local labels = {}
         for index, item in ipairs(order) do
             local card = make("Frame", {
-                Position = UDim2.fromOffset(8, 42 + (index - 1) * 49),
-                Size = UDim2.new(1, -16, 0, 43),
+                Position = UDim2.fromOffset(6 + (index - 1) * 60, 0),
+                Size = UDim2.fromOffset(54, 42),
                 BackgroundColor3 = item.card,
                 BorderSizePixel = 0,
-            }, main)
-            round(card, 10)
+            }, body)
+            round(card, 7)
 
-            text(card, {Text = item.title, TextSize = 13, TextColor3 = item.color,
-                Position = UDim2.fromOffset(10, 0), Size = UDim2.new(0.4, 0, 1, 0),
-                TextXAlignment = Enum.TextXAlignment.Left})
+            text(card, {Text = item.title, TextSize = 10, TextColor3 = item.color,
+                Position = UDim2.fromOffset(0, 2), Size = UDim2.new(1, 0, 0, 12)})
 
             labels[item.key] = {
-                total = text(card, {TextSize = 19, TextColor3 = item.color,
-                    Position = UDim2.new(0.4, 0, 0, 3),
-                    Size = UDim2.new(0.6, -10, 0, 22),
-                    TextXAlignment = Enum.TextXAlignment.Right}),
-                last = text(card, {TextSize = 10, Font = Enum.Font.Gotham,
+                total = text(card, {TextSize = 14, TextColor3 = item.color,
+                    Position = UDim2.fromOffset(0, 14),
+                    Size = UDim2.new(1, 0, 0, 15)}),
+                last = text(card, {TextSize = 9, Font = Enum.Font.Gotham,
                     TextColor3 = Color3.fromRGB(157, 179, 221),
-                    Position = UDim2.new(0.4, 0, 0, 26),
-                    Size = UDim2.new(0.6, -10, 0, 13),
-                    TextXAlignment = Enum.TextXAlignment.Right}),
+                    Position = UDim2.fromOffset(0, 29),
+                    Size = UDim2.new(1, 0, 0, 11)}),
             }
         end
 
@@ -6561,16 +6585,34 @@ local SettingsTab = Window:AddTab("Settings", "settings")
 
         running = true
         local current = gui
+        local playing, resetAt = inMatch(), nil
+
         task.spawn(function()
             while running and gui == current do
                 pcall(read)
+
+                -- reinicia al empezar una partida y poco despues de volver al lobby
+                local now = inMatch()
+                if now ~= playing then
+                    playing = now
+                    if now then
+                        resetTotals()
+                        resetAt = nil
+                    else
+                        resetAt = os.clock() + 8
+                    end
+                end
+                if resetAt and os.clock() >= resetAt then
+                    resetTotals()
+                    resetAt = nil
+                end
+
                 for _, item in ipairs(order) do
                     local stat, label = stats[item.key], labels[item.key]
                     label.total.Text = stat.found
                         and format(stat.total, item.prefix) or "?"
-                    label.last.Text = not stat.found and "not found"
-                        or stat.last > 0 and ("last +" .. format(stat.last, item.prefix))
-                        or "waiting..."
+                    label.last.Text = stat.last > 0
+                        and ("+" .. format(stat.last, item.prefix)) or "-"
                 end
                 task.wait(1)
             end
@@ -6579,7 +6621,7 @@ local SettingsTab = Window:AddTab("Settings", "settings")
 
     box:AddToggle("SessionPanel", {
         Text = "Session Panel",
-        Tooltip = "EXP, money and malice earned since you turned it on.",
+        Tooltip = "EXP, money and malice earned in the current match.",
         Default = false,
         Callback = function(Value)
             if Value then create() else destroy() end
@@ -6593,6 +6635,9 @@ local SettingsTab = Window:AddTab("Settings", "settings")
         for _, value in ipairs(data:GetDescendants()) do
             if value:IsA("ValueBase") then
                 table.insert(lines, value:GetFullName() .. " = " .. tostring(value.Value))
+            end
+            for name, raw in pairs(value:GetAttributes()) do
+                table.insert(lines, value:GetFullName() .. " @" .. name .. " = " .. tostring(raw))
             end
         end
         setclipboard(table.concat(lines, "\n"))
