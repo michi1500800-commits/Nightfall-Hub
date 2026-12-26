@@ -6628,20 +6628,43 @@ local SettingsTab = Window:AddTab("Settings", "settings")
         end,
     })
 
-    box:AddButton("Copy PlayerData (debug)", function()
+    -- copia solo lo de tus personajes (sin skins ni emotes)
+    box:AddButton("Copy EXP data (debug)", function()
         local data = LocalPlayer:FindFirstChild("PlayerData")
         if not data or not setclipboard then return end
         local lines = {}
-        for _, value in ipairs(data:GetDescendants()) do
-            if value:IsA("ValueBase") then
-                table.insert(lines, value:GetFullName() .. " = " .. tostring(value.Value))
+
+        local function add(object)
+            local path = object:GetFullName()
+            if string.find(path, "Skins", 1, true)
+                or string.find(path, "Emote", 1, true)
+                or string.find(path, "Settings", 1, true)
+                or string.find(path, ".Stats.", 1, true) then
+                return
             end
-            for name, raw in pairs(value:GetAttributes()) do
-                table.insert(lines, value:GetFullName() .. " @" .. name .. " = " .. tostring(raw))
+            if object:IsA("ValueBase") then
+                table.insert(lines, path .. " = " .. tostring(object.Value))
+            end
+            for name, raw in pairs(object:GetAttributes()) do
+                table.insert(lines, path .. " @" .. name .. " = " .. tostring(raw))
             end
         end
-        setclipboard(table.concat(lines, "\n"))
-        Library:Notify({Title = "Copied", Description = #lines .. " values", Time = 3})
+
+        for _, object in ipairs(data:GetDescendants()) do add(object) end
+
+        -- primero los personajes, para que no se corte al pegar
+        table.sort(lines, function(x, y)
+            local function rank(line)
+                if string.find(line, "Survivors", 1, true)
+                    or string.find(line, "Killers", 1, true) then return 0 end
+                return 1
+            end
+            if rank(x) ~= rank(y) then return rank(x) < rank(y) end
+            return x < y
+        end)
+
+        setclipboard(table.concat(lines, "\n", 1, math.min(#lines, 150)))
+        Library:Notify({Title = "Copied", Description = math.min(#lines, 150) .. " lines", Time = 3})
     end)
 
     box:AddToggle("PerformanceMode", {
