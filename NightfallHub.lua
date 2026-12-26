@@ -426,7 +426,39 @@ end
 -- PERFECT SHOT (ONE SHOT)
 --==================================================
 
+-- objetos cuya animacion no es la pistola (nombres sin espacios)
+Config.IgnoredItems = {
+    "medkit", "cola", "bloxiade", "ghostburger", "slateskin", "potion",
+    "epicsauce", "witch", "fruit", "candy", "cookie", "elixir", "drink",
+    "glock", "assaultrifle", "broadsword", "gravitygun", "flashlight",
+    "spraybottle", "greenkey",
+}
+
+-- true si tienes uno de esos objetos en la mano
+function Config.HoldingItem()
+    local character = game:GetService("Players").LocalPlayer.Character
+    if not character then return false end
+
+    for _, child in ipairs(character:GetChildren()) do
+        if child:IsA("Tool") then
+            local name = string.gsub(string.lower(child.Name), "[%s_]", "")
+
+            for _, word in ipairs(Config.IgnoredItems) do
+                if string.find(name, word, 1, true) then
+                    return true
+                end
+            end
+        end
+    end
+
+    return false
+end
+
 local function isOneShotTrack(track)
+    if Config.HoldingItem() then
+        return false
+    end
+
     local animation = track.Animation
 
     if not animation then
@@ -555,6 +587,11 @@ end
 -- o su nombre delata la pistola. Se guarda para las proximas partidas.
 local function tryLearn(track)
     local priority = track.Priority
+
+    -- nunca aprender de un objeto
+    if Config.HoldingItem() then
+        return
+    end
 
     if priority == Enum.AnimationPriority.Core
         or priority == Enum.AnimationPriority.Idle
@@ -4908,10 +4945,38 @@ end
 --
 
 --==================================================
--- UI: PESTANA "Killer"
+-- UI: PESTANA "Aimlock"
 --==================================================
 
-local Tab = Window:AddTab("Killers", "crosshair")
+-- PESTANA "Killers": una seccion plegable por killer, en el orden del juego
+;(function()
+    local tab = Window:AddTab("Killers", "skull")
+    local killers = {}
+
+    function killers.Fold(box)
+        for _, method in ipairs({"SetCollapsed", "Collapse", "Fold", "Close"}) do
+            if type(box[method]) == "function" then
+                if pcall(box[method], box, true) then return end
+            end
+        end
+    end
+
+    for _, name in ipairs({"Slasher", "c00lkidd", "John Doe", "Noli",
+        "1x1x1x1", "Guest 666", "Nosferatu", "Azure", "The Stalker"}) do
+        local box = tab:AddLeftGroupbox(name, "skull")
+        killers[name] = box
+
+        -- Noli tiene sus opciones; los demas todavia no
+        if name ~= "Noli" then
+            box:AddLabel("Coming soon")
+            killers.Fold(box)
+        end
+    end
+
+    Library.HubKillers = killers
+end)()
+
+local Tab = Window:AddTab("Aimlock", "crosshair")
 local Main = Tab:AddLeftGroupbox("Lock")
 local Target = Tab:AddRightGroupbox("Targeting")
 
@@ -5153,7 +5218,22 @@ end
         params.FilterType = Enum.RaycastFilterType.Exclude
         params.FilterDescendantsInstances = {LocalPlayer.Character, playersFolder}
         params.RespectCanCollide = true
-        return workspace:Spherecast(from, 1.5, to - from, params) == nil
+        local direction = to - from
+        local flat = Vector3.new(direction.X, 0, direction.Z)
+        if flat.Magnitude < 0.1 then return true end
+        local side = flat.Unit:Cross(Vector3.yAxis) * 2.5
+
+        -- tres carriles (izquierda, centro, derecha) a tres alturas
+        for _, offset in ipairs({Vector3.zero, side, -side}) do
+            for _, height in ipairs({-1.5, 0, 1.5}) do
+                local start = from + offset + Vector3.new(0, height, 0)
+                if workspace:Raycast(start, direction, params) then
+                    return false
+                end
+            end
+        end
+
+        return workspace:Spherecast(from, 2, direction, params) == nil
     end
 
     local function pickTarget(root, ignore)
@@ -5204,9 +5284,19 @@ end
         pcall(function() Run:UnbindFromRenderStep(BIND) end)
     end
 
+    local ignoreUntil = 0
+
+    -- vuelve a pulsar Void Rush para cortarlo
+    local function cancel()
+        ignoreUntil = os.clock() + 1
+        stop()
+        press()
+    end
+
     -- apunta al objetivo mientras dura el rush
     local function startRush()
-        if rushing or not enabled or not playingNoli() then return end
+        if rushing or not enabled or not playingNoli()
+            or os.clock() < ignoreUntil then return end
 
         local character = LocalPlayer.Character
         local root = character:FindFirstChild("HumanoidRootPart")
@@ -5217,6 +5307,7 @@ end
         local started = os.clock()
         local health = target.Humanoid.Health
         local hit = nil
+        local badSince = nil
 
         Run:BindToRenderStep(BIND, Enum.RenderPriority.Camera.Value + 1, function()
             local elapsed = os.clock() - started
@@ -5234,7 +5325,13 @@ end
             -- le pegaste: pasar al siguiente survivor
             if humanoid and chain and not hit and humanoid.Health < health then
                 hit = target
+                -- si no hay otro dentro del rango, va por el mismo
                 local following = pickTarget(root, hit)
+                local same = hit:FindFirstChild("HumanoidRootPart")
+                if not following and humanoid.Health > 0 and same
+                    and (same.Position - root.Position).Magnitude <= range then
+                    following = hit
+                end
                 if not following then return stop() end
                 target = following
                 health = following.Humanoid.Health
@@ -5249,6 +5346,23 @@ end
             if not part or not humanoid or humanoid.Health <= 0 then return stop() end
 
             local flat = Vector3.new(part.Position.X, root.Position.Y, part.Position.Z)
+            -- si ya va corriendo y el giro falla o aparece una pared, cancelar
+            local offset = flat - root.Position
+            if speed > 30 and not hit and offset.Magnitude > 8 then
+                local moving = Vector3.new(velocity.X, 0, velocity.Z).Unit
+                if not clearPath(root.Position, part.Position) then
+                    return cancel()
+                end
+                if moving:Dot(offset.Unit) < 0.5 then
+                    badSince = badSince or os.clock()
+                    if os.clock() - badSince > 0.4 then
+                        return cancel()
+                    end
+                else
+                    badSince = nil
+                end
+            end
+
             root.CFrame = CFrame.lookAt(root.Position, flat)
 
             local camera = workspace.CurrentCamera
@@ -5294,7 +5408,7 @@ end
         end
     end
 
-    local box = Tab:AddLeftGroupbox("Noli")
+    local box = Library.HubKillers["Noli"]
 
     box:AddToggle("AutoVoidRush", {
         Text = "Auto Void Rush",
@@ -5344,6 +5458,9 @@ end
         Default = true,
         Callback = function(Value) chain = Value end,
     })
+
+    -- dejar la seccion cerrada, igual que Chance
+    Library.HubKillers.Fold(box)
 end)()
 
 local ESPTab = Window:AddTab("ESP", "eye")
