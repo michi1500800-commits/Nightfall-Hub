@@ -6427,6 +6427,16 @@ local SettingsTab = Window:AddTab("Settings", "settings")
 
         local function track(object, id, name, raw)
             local key = names[string.lower(name)]
+
+            -- la EXP se guarda con el nombre del personaje:
+            -- PlayerData.Purchased.Survivors.Chance = 11366
+            local folder = object.Parent
+            if id == "Value" and folder
+                and (folder.Name == "Survivors" or folder.Name == "Killers")
+                and folder.Parent and folder.Parent.Name == "Purchased" then
+                key = "exp"
+            end
+
             local now = key and tonumber(raw)
             if not now then return end
 
@@ -6437,8 +6447,6 @@ local SettingsTab = Window:AddTab("Settings", "settings")
             local before = seen[object][id]
             if before then
                 local gain = now - before
-                -- al subir de nivel la EXP vuelve a empezar
-                if gain < 0 and key == "exp" then gain = now end
                 if gain > 0 then
                     stat.total += gain
                     stat.last = gain
@@ -6627,45 +6635,6 @@ local SettingsTab = Window:AddTab("Settings", "settings")
             if Value then create() else destroy() end
         end,
     })
-
-    -- copia solo lo de tus personajes (sin skins ni emotes)
-    box:AddButton("Copy EXP data (debug)", function()
-        local data = LocalPlayer:FindFirstChild("PlayerData")
-        if not data or not setclipboard then return end
-        local lines = {}
-
-        local function add(object)
-            local path = object:GetFullName()
-            if string.find(path, "Skins", 1, true)
-                or string.find(path, "Emote", 1, true)
-                or string.find(path, "Settings", 1, true)
-                or string.find(path, ".Stats.", 1, true) then
-                return
-            end
-            if object:IsA("ValueBase") then
-                table.insert(lines, path .. " = " .. tostring(object.Value))
-            end
-            for name, raw in pairs(object:GetAttributes()) do
-                table.insert(lines, path .. " @" .. name .. " = " .. tostring(raw))
-            end
-        end
-
-        for _, object in ipairs(data:GetDescendants()) do add(object) end
-
-        -- primero los personajes, para que no se corte al pegar
-        table.sort(lines, function(x, y)
-            local function rank(line)
-                if string.find(line, "Survivors", 1, true)
-                    or string.find(line, "Killers", 1, true) then return 0 end
-                return 1
-            end
-            if rank(x) ~= rank(y) then return rank(x) < rank(y) end
-            return x < y
-        end)
-
-        setclipboard(table.concat(lines, "\n", 1, math.min(#lines, 150)))
-        Library:Notify({Title = "Copied", Description = math.min(#lines, 150) .. " lines", Time = 3})
-    end)
 
     box:AddToggle("PerformanceMode", {
         Text = "Performance Mode (Coming soon)",
