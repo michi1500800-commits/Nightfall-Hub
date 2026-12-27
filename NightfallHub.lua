@@ -5665,7 +5665,7 @@ end
     end)
 
     --==================================================
-    -- INTERFAZ (solo el interruptor)
+    -- INTERFAZ
     --==================================================
 
     box:AddToggle("RP_AutoRagingPace", {
@@ -5691,6 +5691,32 @@ end
             connection = RunService.Heartbeat:Connect(function()
                 pcall(step)
             end)
+        end,
+    })
+
+    box:AddSlider("RP_MeleeRange", {
+        Text = "Ability range",
+        Tooltip = "Melee abilities only trigger within this distance.",
+        Default = meleeRange,
+        Min = 10,
+        Max = 100,
+        Rounding = 0,
+        Suffix = " studs",
+        Callback = function(Value)
+            meleeRange = Value
+        end,
+    })
+
+    box:AddSlider("RP_FarRange", {
+        Text = "Far range",
+        Tooltip = "Far abilities (One Shot, Plasma Ray) trigger up to this distance.",
+        Default = farRange,
+        Min = 50,
+        Max = 300,
+        Rounding = 0,
+        Suffix = " studs",
+        Callback = function(Value)
+            farRange = Value
         end,
     })
 
@@ -7583,6 +7609,8 @@ NotifyFn("v" .. ScriptInfo.Version .. " loaded successfully.")
         ["On-Screen Only"] = "Solo en Pantalla",
         ["Wall Check"] = "Detección de Paredes",
         ["Auto Raging Pace"] = "Raging Pace Automático",
+        ["Ability range"] = "Alcance de Habilidad",
+        ["Far range"] = "Alcance Lejano",
         ["Info"] = "Información",
         ["Style"] = "Estilo",
         ["ESP [Killers]"] = "ESP [Asesinos]",
