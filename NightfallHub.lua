@@ -1,3 +1,6 @@
+-- todo va en una funcion para poder recargar al cambiar de idioma
+local function NightfallMain()
+
 --==================================================
 -- NIGHTFALL HUB v0.3 (Forsaken)
 -- Survivors | Killers | ESP | Estamina
@@ -435,8 +438,10 @@ Config.IgnoredItems = {
 }
 
 -- true si tienes uno de esos objetos en la mano
-function Config.HoldingItem()
-    local character = game:GetService("Players").LocalPlayer.Character
+Config.ItemSeen = setmetatable({}, {__mode = "k"})
+
+function Config.HoldingItem(model)
+    local character = model or game:GetService("Players").LocalPlayer.Character
     if not character then return false end
 
     for _, child in ipairs(character:GetChildren()) do
@@ -445,13 +450,16 @@ function Config.HoldingItem()
 
             for _, word in ipairs(Config.IgnoredItems) do
                 if string.find(name, word, 1, true) then
+                    Config.ItemSeen[character] = os.clock()
                     return true
                 end
             end
         end
     end
 
-    return false
+    -- el objeto se gasta antes de que acabe la animacion
+    local last = Config.ItemSeen[character]
+    return last ~= nil and os.clock() - last < 1
 end
 
 local function isOneShotTrack(track)
@@ -3305,7 +3313,9 @@ local ScriptInfo = {
 
     -- Bug fixes (en ingles). Se agregan SOLO cuando un bug ya esta arreglado.
     -- Ejemplo: "Fixed the camera drifting away from the character"
-    BugFixes = {},
+    BugFixes = {
+        "Fixed Shedletsky Aimlock",
+    },
 }
 
 -- fondo y color por defecto
@@ -3372,12 +3382,34 @@ do
     local GREEN = Color3.fromRGB(80, 255, 120)
     local RED = Color3.fromRGB(255, 80, 80)
 
+    -- el color se aplica con RichText (la libreria no lo pisa al refrescar
+    -- el tema) y ademas con TextColor3 como respaldo
     local function addLine(box, text, color)
         local label = box:AddLabel(text, true)
+        local hex = string.format("#%02X%02X%02X",
+            math.floor(color.R * 255 + 0.5),
+            math.floor(color.G * 255 + 0.5),
+            math.floor(color.B * 255 + 0.5))
+        local rich = '<font color="' .. hex .. '">' .. text .. '</font>'
 
-        pcall(function()
-            label.TextLabel.TextColor3 = color
-        end)
+        local function paint()
+            pcall(function()
+                local textLabel = label.TextLabel
+                textLabel.RichText = true
+                textLabel.TextColor3 = color
+
+                if label.SetText then
+                    label:SetText(rich)
+                else
+                    textLabel.Text = rich
+                end
+            end)
+        end
+
+        paint()
+
+        -- por si el tema se aplica despues de crear el menu
+        task.delay(1.5, paint)
     end
 
     for _, line in ipairs({
@@ -3393,7 +3425,6 @@ do
         "Auto tab (Auto Raging Pace)",
         "Aimlock tab",
         "Chance item filter",
-        "Fixed Shedletsky Aimlock",
     }) do
         addLine(NewBox, "+ " .. line, GREEN)
     end
@@ -5213,16 +5244,14 @@ end
     local RunService = game:GetService("RunService")
     local tab = Library.HubAutoTab
     local box = tab:AddLeftGroupbox("Auto Raging Pace")
-    local triggerBox = tab:AddRightGroupbox("Triggers")
-    local farBox = tab:AddRightGroupbox("From Far")
     local status = box:AddLabel("Status: off", true)
 
     local enabled = false
     local connection = nil
     local button, lastPress = nil, 0
     local meleeRange, farRange = 40, 200
-    local extraIds = {}
-    local durationMatch = true
+    local extraIds = {} -- IDs aprendidos por el Skin Scanner (interno)
+    local durationMatch = true -- fijo: tambien detecta skins nuevas por duracion
     local trackState = setmetatable({}, {__mode = "k"})
     local lastText, holdUntil = "", 0
 
@@ -5499,6 +5528,10 @@ end
 
                         st.position = position
 
+                        if Config.HoldingItem(model) then
+                            st.decided = true
+                        end
+
                         -- el largo puede tardar unos frames en cargar: se decide
                         -- en cuanto coincide o a los 0.5 s
                         if not st.decided then
@@ -5528,77 +5561,111 @@ end
     end
 
     --==================================================
-    -- CAPTURA: imprime las animaciones de los survivors
+    -- SKIN SCANNER (interno, siempre activo, sin opciones)
+    -- Escanea las animaciones de todos los survivors: si una animacion
+    -- de accion dura lo mismo que una habilidad conocida (punch, parry,
+    -- charge, slash...) y se repite, aprende su ID para siempre.
     --==================================================
 
-    local capturing = false
+    local DataFile = "NightfallRagingPace.json"
+    local HttpService = game:GetService("HttpService")
+    local learnSeen = setmetatable({}, {__mode = "k"})
+    local learnCount = {}
 
-    local function capture(seconds)
-        if capturing then
-            return
-        end
+    local function saveLearned()
+        pcall(function()
+            local list = {}
 
-        capturing = true
-        print("===== SURVIVOR ANIMATION CAPTURE =====")
-        Library:Notify({
-            Title = "Raging Pace",
-            Description = "Capturing " .. seconds .. " s: use the abilities.",
-            Time = 3,
-        })
-
-        task.spawn(function()
-            local prev = {}
-            local finish = os.clock() + seconds
-
-            while os.clock() < finish do
-                local folder = workspace:FindFirstChild("Players")
-                local survivors = folder and folder:FindFirstChild("Survivors")
-                local current = {}
-
-                for _, model in ipairs(survivors and survivors:GetChildren() or {}) do
-                    local humanoid = model:FindFirstChildOfClass("Humanoid")
-                    local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
-
-                    for _, track in ipairs(animator and animator:GetPlayingAnimationTracks() or {}) do
-                        current[track] = true
-
-                        if not prev[track] and isActionTrack(track) then
-                            task.spawn(function()
-                                local waited = 0
-
-                                while track.Length <= 0 and waited < 0.4 do
-                                    waited += task.wait()
-                                end
-
-                                local animation = track.Animation
-                                local def = survivorDef(model)
-
-                                print(string.format(
-                                    "%s | %s | %s | %.2f s | %s | triggers: %s",
-                                    model.Name,
-                                    animation and animation.Name or track.Name,
-                                    animation and animation.AnimationId or "?",
-                                    track.Length,
-                                    tostring(track.Priority),
-                                    tostring(def and matches(def, track) or false)
-                                ))
-                            end)
-                        end
-                    end
-                end
-
-                prev = current
-                task.wait()
+            for id in pairs(extraIds) do
+                list[#list + 1] = id
             end
 
-            print("===== END OF CAPTURE =====")
-            Library:Notify({Title = "Raging Pace", Description = "Capture finished: check the console.", Time = 3})
-            capturing = false
+            writefile(DataFile, HttpService:JSONEncode(list))
         end)
     end
 
+    pcall(function()
+        if isfile and isfile(DataFile) then
+            for _, id in ipairs(HttpService:JSONDecode(readfile(DataFile))) do
+                extraIds[id] = true
+            end
+        end
+    end)
+
+    local function scanSkins()
+        local folder = workspace:FindFirstChild("Players")
+        local survivors = folder and folder:FindFirstChild("Survivors")
+        local learned = false
+
+        for _, model in ipairs(survivors and survivors:GetChildren() or {}) do
+            local def = survivorDef(model)
+            local humanoid = model:FindFirstChildOfClass("Humanoid")
+            local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
+
+            if def and animator and Config.HoldingItem(model) then
+                for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+                    local animation = track.Animation
+                    local id = animation and animation.AnimationId
+
+                    if id and isActionTrack(track) then
+                        -- no contar esta reproduccion
+                        learnSeen[track] = track.TimePosition
+
+                        if extraIds[id] then
+                            extraIds[id] = nil
+                            learnCount[id] = nil
+                            learned = true -- guardar el cambio
+                        end
+                    end
+                end
+            elseif def and animator then
+                for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+                    local animation = track.Animation
+                    local id = animation and animation.AnimationId
+
+                    if id and id ~= "" and isActionTrack(track)
+                        and track.Length > 0
+                        and not def.ids[id] and not extraIds[id] then
+                        local position = track.TimePosition
+                        local last = learnSeen[track]
+
+                        -- cuenta cada vez que la animacion empieza de nuevo
+                        if not last or position < last - 0.1 then
+                            for _, range in ipairs(def.ranges) do
+                                if track.Length >= range[1]
+                                    and track.Length <= range[2] then
+                                    learnCount[id] = (learnCount[id] or 0) + 1
+                                    break
+                                end
+                            end
+                        end
+
+                        learnSeen[track] = position
+
+                        -- la ve dos veces: es una habilidad, no casualidad
+                        if (learnCount[id] or 0) >= 2 then
+                            extraIds[id] = true
+                            learned = true
+                        end
+                    end
+                end
+            end
+        end
+
+        if learned then
+            saveLearned()
+        end
+    end
+
+    task.spawn(function()
+        while not Library.Unloaded do
+            pcall(scanSkins)
+            task.wait(0.25)
+        end
+    end)
+
     --==================================================
-    -- INTERFAZ
+    -- INTERFAZ (solo el interruptor)
     --==================================================
 
     box:AddToggle("RP_AutoRagingPace", {
@@ -5626,69 +5693,6 @@ end
             end)
         end,
     })
-
-    box:AddSlider("RP_MeleeRange", {
-        Text = "Ability range", Default = 40, Min = 10, Max = 100,
-        Rounding = 0, Suffix = " studs",
-        Tooltip = "Melee abilities only trigger inside this distance.",
-        Callback = function(Value) meleeRange = Value end,
-    })
-
-    box:AddSlider("RP_FarRange", {
-        Text = "Far range", Default = 200, Min = 50, Max = 300,
-        Rounding = 0, Suffix = " studs",
-        Tooltip = "Abilities marked in From Far (One Shot, Plasma Ray...) trigger up to this distance.",
-        Callback = function(Value) farRange = Value end,
-    })
-
-    box:AddToggle("RP_DurationMatch", {
-        Text = "Match by duration (skins)",
-        Default = true,
-        Tooltip = "Also triggers on animations with the same duration as the captured ones (skins with another ID). Turn it off if it triggers too often.",
-        Callback = function(Value) durationMatch = Value end,
-    })
-
-    box:AddInput("RP_ExtraIds", {
-        Text = "Extra animation IDs",
-        Default = "",
-        Placeholder = "e.g. 123456789, 987654321",
-        Finished = true,
-        Tooltip = "Comma-separated IDs (numbers only). That animation triggers on any survivor in the list.",
-        Callback = function(Value)
-            extraIds = {}
-
-            for number in string.gmatch(Value or "", "%d+") do
-                extraIds["rbxassetid://" .. number] = true
-            end
-        end,
-    })
-
-    box:AddButton({
-        Text = "Capture survivor animations (30 s)",
-        Func = function()
-            capture(30)
-        end,
-    })
-
-    for _, id in ipairs(Order) do
-        local def = Triggers[id]
-
-        triggerBox:AddToggle("RP_Trigger_" .. id, {
-            Text = def.name,
-            Default = def.enabled,
-            Callback = function(Value)
-                def.enabled = Value
-            end,
-        })
-
-        farBox:AddToggle("RP_Far_" .. id, {
-            Text = def.name,
-            Default = def.far,
-            Callback = function(Value)
-                def.far = Value
-            end,
-        })
-    end
 
     pcall(function()
         Library:OnUnload(function()
@@ -7430,6 +7434,54 @@ pcall(function()
     Library.ToggleKeybind = Library.Options.MenuKeybind
 end)
 
+-- IDIOMA: se guarda y el script se cierra y vuelve a cargar
+;(function()
+    local current = "English"
+    pcall(function()
+        if isfile and isfile("NightfallHub/language.txt") then
+            current = readfile("NightfallHub/language.txt")
+        elseif getgenv and getgenv().NightfallLanguage then
+            current = getgenv().NightfallLanguage
+        end
+    end)
+    Library.HubLanguage = current == "Español" and "Español" or "English"
+
+    local reloading = false
+
+    MenuGroup:AddDropdown("HubLanguage", {
+        Text = "Language / Idioma",
+        Values = {"English", "Español"},
+        Default = Library.HubLanguage,
+        Callback = function(value)
+            if reloading or not value or value == Library.HubLanguage then return end
+            reloading = true
+
+            pcall(function()
+                if getgenv then getgenv().NightfallLanguage = value end
+                if writefile then
+                    if makefolder and isfolder and not isfolder("NightfallHub") then
+                        makefolder("NightfallHub")
+                    end
+                    writefile("NightfallHub/language.txt", value)
+                end
+            end)
+
+            task.spawn(function()
+                -- apagar todo antes de cerrar para que no quede nada corriendo
+                for _, toggle in pairs(Library.Toggles) do
+                    if toggle.Value then
+                        pcall(function() toggle:SetValue(false) end)
+                    end
+                end
+                task.wait(0.5)
+                Library:Unload()
+                task.wait(1)
+                NightfallMain()
+            end)
+        end,
+    })
+end)()
+
 MenuGroup:AddButton("Unload Script", function()
     Library:Unload()
 end)
@@ -7442,7 +7494,7 @@ local addonsOk, addonsErr = pcall(function()
     SaveManager:SetLibrary(Library)
 
     SaveManager:IgnoreThemeSettings()
-    SaveManager:SetIgnoreIndexes({"MenuKeybind"})
+    SaveManager:SetIgnoreIndexes({"MenuKeybind", "HubLanguage"})
 
     ThemeManager:SetFolder("NightfallHub")
     SaveManager:SetFolder("NightfallHub/Forsaken")
@@ -7476,3 +7528,158 @@ end
 print(ScriptInfo.Name .. " v" .. ScriptInfo.Version .. " loaded.")
 
 NotifyFn("v" .. ScriptInfo.Version .. " loaded successfully.")
+
+
+--==================================================
+-- TRADUCCION AL ESPANOL (cambia los textos del menu)
+--==================================================
+
+;(function()
+    if Library.HubLanguage ~= "Español" or not Library.ScreenGui then return end
+
+    local ES = {
+        ["Home"] = "Inicio",
+        ["Updates"] = "Novedades",
+        ["Survivors"] = "Supervivientes",
+        ["Auto"] = "Automático",
+        ["Stamina"] = "Resistencia",
+        ["Farm"] = "Farm",
+        ["Settings"] = "Configuración",
+        ["Copy Invite"] = "Copiar Invitación",
+        ["Perfect Shot"] = "Disparo Perfecto",
+        ["Skin Scanner"] = "Detector de Skins",
+        ["One Shot Time [Min]"] = "Duración del Disparo [Mín.]",
+        ["One Shot Time [Max]"] = "Duración del Disparo [Máx.]",
+        ["Aim Speed"] = "Velocidad de Apuntado",
+        ["One Shot Lead (ms)"] = "Anticipación de Disparo (ms)",
+        ["One Shot Range"] = "Alcance de Disparo",
+        ["Final Snap"] = "Ajuste Final",
+        ["Turn Anticipation"] = "Anticipación de Giro",
+        ["Slash Aimlock"] = "Bloqueo de Objetivo [Corte]",
+        ["Max distance"] = "Distancia máxima",
+        ["Lock time"] = "Tiempo de fijado",
+        ["Auto Slash"] = "Corte Automático",
+        ["Distance"] = "Distancia",
+        ["Debug"] = "Depuración",
+        ["Lock"] = "Fijado",
+        ["Targeting"] = "Objetivos",
+        ["Killer Aimlock"] = "Aimlock de Asesinos",
+        ["Aimlock Button"] = "Botón de Aimlock",
+        ["Aimlock [Body]"] = "Aimlock [Cuerpo]",
+        ["Aimlock [Camera]"] = "Aimlock [Cámara]",
+        ["Button Size"] = "Tamaño del Botón",
+        ["Button Color [Off]"] = "Color del Botón [Apagado]",
+        ["Button Color [On]"] = "Color del Botón [Encendido]",
+        ["Killer Only"] = "Solo si eres Asesino",
+        ["Body Speed"] = "Velocidad del Cuerpo",
+        ["Camera Speed"] = "Velocidad de Cámara",
+        ["Camera Distance"] = "Distancia de Cámara",
+        ["Base Prediction (ms)"] = "Predicción Base (ms)",
+        ["Ping Fix"] = "Corrección de Ping",
+        ["Ping Fix [%]"] = "Corrección de Ping [%]",
+        ["Max Range (studs)"] = "Alcance Máximo (studs)",
+        ["Target Mode"] = "Modo de Objetivo",
+        ["Aimlock Part"] = "Parte a Apuntar",
+        ["On-Screen Only"] = "Solo en Pantalla",
+        ["Wall Check"] = "Detección de Paredes",
+        ["Auto Raging Pace"] = "Raging Pace Automático",
+        ["Info"] = "Información",
+        ["Style"] = "Estilo",
+        ["ESP [Killers]"] = "ESP [Asesinos]",
+        ["ESP [Survivors]"] = "ESP [Supervivientes]",
+        ["ESP [Generators]"] = "ESP [Generadores]",
+        ["ESP [Medkits]"] = "ESP [Botiquines]",
+        ["ESP [Bloxy Colas]"] = "ESP [Bebidas Bloxy]",
+        ["ESP [Gifts]"] = "ESP [Regalos]",
+        ["ESP [Hallucinations] Noli"] = "ESP [Alucinaciones] Noli",
+        ["ESP [Minions]"] = "ESP [Esbirros]",
+        ["ESP [Traps]"] = "ESP [Trampas]",
+        ["ESP [Traps] John Doe"] = "ESP [Trampas] John Doe",
+        ["Scan Rate (s)"] = "Frecuencia de Escaneo (s)",
+        ["Role"] = "Rol",
+        ["Username"] = "Usuario",
+        ["Body Highlight"] = "Resaltado del Personaje",
+        ["Text Size"] = "Tamaño del Texto",
+        ["Color Killer"] = "Color Asesino",
+        ["Color Survivor"] = "Color Superviviente",
+        ["Generator at start"] = "Generador al inicio",
+        ["Generator at half"] = "Generador a la mitad",
+        ["Generator complete"] = "Generador completo",
+        ["Medkit Color"] = "Color Botiquín",
+        ["Color Bloxy Cola"] = "Color Bebida Bloxy",
+        ["Gift Color"] = "Color Regalo",
+        ["Border Color"] = "Color del Borde",
+        ["Hallucination Color"] = "Color de Alucinaciones",
+        ["Color Traps [Taph]"] = "Color Trampas [Taph]",
+        ["Color Traps [John Doe]"] = "Color Trampas [John Doe]",
+        ["Stamina [Infinite]"] = "Resistencia [Infinita]",
+        ["Stamina [Custom]"] = "Resistencia [Personalizada]",
+        ["Max Stamina"] = "Resistencia Máxima",
+        ["Drain Rate"] = "Gasto",
+        ["Regen Rate"] = "Recuperación",
+        ["Run Speed"] = "Velocidad al Correr",
+        ["Farm Settings"] = "Ajustes de Farm",
+        ["Farm Regalos"] = "Farmear Regalos",
+        ["Teleport wait"] = "Espera al teletransportar",
+        ["Interact wait"] = "Espera al interactuar",
+        ["Tries per gift"] = "Intentos por regalo",
+        ["Rescan time"] = "Tiempo de reescaneo",
+        ["Height"] = "Altura",
+        ["Extras"] = "Extras",
+        ["Session Panel"] = "Panel de Sesión",
+        ["Performance Mode (Coming soon)"] = "Modo de Rendimiento (Próximamente)",
+        ["Notifications"] = "Notificaciones",
+        ["Notifications [Custom]"] = "Notificaciones [Personalizadas]",
+        ["Duration (s)"] = "Duración (s)",
+        ["Test Notification"] = "Probar Notificación",
+        ["Menu"] = "Menú",
+        ["Open Keybind Menu"] = "Abrir Menú de Atajos",
+        ["Custom Cursor"] = "Cursor Personalizado",
+        ["Notification Side"] = "Lado de Notificaciones",
+        ["Menu Size (DPI)"] = "Tamaño del Menú (DPI)",
+        ["Menu Keybind"] = "Tecla del Menú",
+        ["Unload Script"] = "Cerrar Script",
+        ["Coming soon"] = "Próximamente",
+        ["Removed"] = "Quitado",
+        ["Coming in v0.4"] = "Próximo en v0.4",
+        ["Bug Fixes"] = "Errores Arreglados",
+        ["Themes"] = "Temas",
+        ["Configuration"] = "Configuración guardada",
+        ["A generator was completed!"] = "¡Se completó un generador!",
+        ["GENERATOR"] = "GENERADOR",
+        ["Survivors, Killers, ESP and Stamina in a single menu."] = "Supervivientes, Asesinos, ESP y Resistencia en un solo menú.",
+        ["Language switch: English, Spanish and more."] = "Cambio de idioma: inglés, español y más.",
+        ["- Fixed Shedletsky Aimlock"] = "- Arreglado el Aimlock de Shedletsky",
+        ["No bug fixes yet. Fixed bugs will be listed here."] = "Todavía no hay errores arreglados. Aquí saldrán.",
+    }
+
+    local function translate(text)
+        if ES[text] then return ES[text] end
+        local welcome = string.match(text, "^Welcome to (.+)%.$")
+        if welcome then return "Bienvenido a " .. welcome .. "." end
+        local version = string.match(text, "^Version (.+)$")
+        if version then return "Versión " .. version end
+        return nil
+    end
+
+    local function hook(object)
+        if not (object:IsA("TextLabel") or object:IsA("TextButton")) then return end
+
+        local function apply()
+            local new = translate(object.Text)
+            if new and new ~= object.Text then object.Text = new end
+        end
+
+        apply()
+        object:GetPropertyChangedSignal("Text"):Connect(apply)
+    end
+
+    for _, object in ipairs(Library.ScreenGui:GetDescendants()) do
+        hook(object)
+    end
+    Library.ScreenGui.DescendantAdded:Connect(hook)
+end)()
+
+end
+
+NightfallMain()
