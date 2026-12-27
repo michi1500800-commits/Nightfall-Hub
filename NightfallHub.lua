@@ -7555,7 +7555,7 @@ NotifyFn("v" .. ScriptInfo.Version .. " loaded successfully.")
         ["One Shot Range"] = "Alcance de Disparo",
         ["Final Snap"] = "Ajuste Final",
         ["Turn Anticipation"] = "Anticipación de Giro",
-        ["Slash Aimlock"] = "Bloqueo de Objetivo [Corte]",
+        ["Slash Aimlock"] = "Aimlock Slash",
         ["Max distance"] = "Distancia máxima",
         ["Lock time"] = "Tiempo de fijado",
         ["Auto Slash"] = "Corte Automático",
