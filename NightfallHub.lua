@@ -5252,6 +5252,8 @@ end
     local meleeRange, farRange = 40, 200
     local extraIds = {} -- IDs aprendidos por el Skin Scanner (interno)
     local durationMatch = true -- fijo: tambien detecta skins nuevas por duracion
+    local earlyEnabled, earlyRange = true, 6
+    local earlyState = setmetatable({}, {__mode = "k"})
     local trackState = setmetatable({}, {__mode = "k"})
     local lastText, holdUntil = "", 0
 
@@ -5270,7 +5272,7 @@ end
     --   que sirven para detectar skins nuevas aunque su ID sea otro.
     local Triggers = {
         shedletsky = {
-            name = "Shedletsky Slash", enabled = true, far = false,
+            name = "Shedletsky Slash", enabled = true, far = false, early = true,
             ids = idSet({"116618003477002", "129350172653792"}),
             ranges = {{0.95, 1.25}},
         },
@@ -5280,13 +5282,15 @@ end
             ranges = {{0.85, 1.0}, {1.4, 1.55}},
         },
         twotime = {
-            name = "Two Time Backstab", enabled = true, far = false,
+            name = "Two Time Backstab", enabled = true, far = false, early = true,
             ids = idSet({"100725497418533"}),
             ranges = {{1.1, 1.25}},
         },
         janedoe = {
-            name = "Jane Doe Crystal/Hatchet", enabled = true, far = false,
+            name = "Jane Doe Crystal/Hatchet", enabled = true, far = false, early = true,
             ids = idSet({"111918351126361", "106527725058030", "139929602101552"}),
+            -- el cristal (la animacion larga, 4.67 s) se da desde lejos
+            farIds = idSet({"106527725058030"}),
             ranges = {{0.9, 1.05}, {1.5, 1.6}, {4.6, 4.75}},
         },
         chance = {
@@ -5449,7 +5453,7 @@ end
         return false
     end
 
-    local function trigger(def, distance)
+    local function trigger(def, distance, early)
         if os.clock() - lastPress < 2 then
             return
         end
@@ -5467,8 +5471,65 @@ end
         end
 
         lastPress = os.clock()
-        say(string.format("used: %s at %d studs", def.name, math.floor(distance)), 4)
+        say(string.format("used: %s%s at %d studs", def.name,
+            early and " (early)" or "", math.floor(distance)), 4)
         press(button)
+    end
+
+    -- REACCION ANTICIPADA: Backstab, Slash y Hatchet pegan casi al instante
+    -- (1 a 5 studs), asi que no da tiempo a reaccionar a la animacion. Se
+    -- activa antes: el survivor esta cerca, te mira y acaba de girarse hacia
+    -- ti (o se te esta acercando de frente).
+    local function checkEarly(model, def, part, root, distance, now)
+        local st = earlyState[model]
+
+        if not st then
+            st = {
+                awayAt = -10, lastDistance = distance, lastTime = now,
+                closing = 0, blockUntil = 0,
+            }
+            earlyState[model] = st
+        end
+
+        -- velocidad a la que se acerca (studs por segundo, suavizada)
+        local dt = now - st.lastTime
+
+        if dt >= 0.03 then
+            local speed = (st.lastDistance - distance) / dt
+            st.closing = st.closing + (speed - st.closing) * 0.5
+            st.lastDistance = distance
+            st.lastTime = now
+        end
+
+        -- hacia donde mira respecto a ti (1 = de frente, -1 = de espaldas)
+        local toMe = Vector3.new(
+            root.Position.X - part.Position.X, 0, root.Position.Z - part.Position.Z
+        )
+        local look = part.CFrame.LookVector
+        local flatLook = Vector3.new(look.X, 0, look.Z)
+
+        if toMe.Magnitude < 0.1 or flatLook.Magnitude < 0.1 then
+            return
+        end
+
+        local dot = flatLook.Unit:Dot(toMe.Unit)
+
+        if dot < 0.2 then
+            st.awayAt = now -- ultima vez que miraba hacia otro lado
+        end
+
+        if distance > earlyRange or now < st.blockUntil or dot < 0.6 then
+            return
+        end
+
+        -- se acaba de girar hacia ti (hace menos de 0.6 s miraba a otro lado)
+        -- o viene hacia ti mirandote
+        if not (now - st.awayAt <= 0.6 or st.closing >= 4) then
+            return
+        end
+
+        st.blockUntil = now + 2.5
+        trigger(def, distance, true)
     end
 
     local function slasherRoot()
@@ -5513,6 +5574,10 @@ end
                 local distance = (part.Position - root.Position).Magnitude
                 local limit = def.far and farRange or meleeRange
 
+                if earlyEnabled and def.early and not Config.HoldingItem(model) then
+                    checkEarly(model, def, part, root, distance, now)
+                end
+
                 for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
                     if isActionTrack(track) then
                         seen[track] = true
@@ -5538,7 +5603,15 @@ end
                             if matches(def, track) then
                                 st.decided = true
 
-                                if distance <= limit then
+                                local animation = track.Animation
+                                local trackLimit = limit
+
+                                if def.farIds and animation
+                                    and def.farIds[animation.AnimationId] then
+                                    trackLimit = farRange
+                                end
+
+                                if distance <= trackLimit then
                                     trigger(def, distance)
                                 else
                                     say(string.format("%s too far (%d studs)",
@@ -5717,6 +5790,28 @@ end
         Suffix = " studs",
         Callback = function(Value)
             farRange = Value
+        end,
+    })
+
+    box:AddToggle("RP_EarlyReaction", {
+        Text = "Early reaction",
+        Tooltip = "Uses Raging Pace before the hit: when Two Time, Shedletsky or Jane Doe are close and turn toward you.",
+        Default = true,
+        Callback = function(Value)
+            earlyEnabled = Value
+        end,
+    })
+
+    box:AddSlider("RP_EarlyRange", {
+        Text = "Early range",
+        Tooltip = "How close they must be for the early reaction.",
+        Default = earlyRange,
+        Min = 2,
+        Max = 15,
+        Rounding = 0,
+        Suffix = " studs",
+        Callback = function(Value)
+            earlyRange = Value
         end,
     })
 
@@ -7611,6 +7706,8 @@ NotifyFn("v" .. ScriptInfo.Version .. " loaded successfully.")
         ["Auto Raging Pace"] = "Raging Pace Automático",
         ["Ability range"] = "Alcance de Habilidad",
         ["Far range"] = "Alcance Lejano",
+        ["Early reaction"] = "Reacción Anticipada",
+        ["Early range"] = "Alcance Anticipado",
         ["Info"] = "Información",
         ["Style"] = "Estilo",
         ["ESP [Killers]"] = "ESP [Asesinos]",
