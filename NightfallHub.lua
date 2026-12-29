@@ -5271,7 +5271,10 @@ end
     end
 
     -- animaciones que NUNCA deben activarlo (ni aprenderse)
-    local blockedIds = idSet({"88851377209988"}) -- Chance Coin Flip
+    local blockedIds = idSet({
+        "88851377209988", -- Chance Coin Flip
+        "133491532453922", -- One Shot inicio (sale al cargar la pistola, aun no dispara)
+    })
 
     -- habilidades que activan Raging Pace (IDs sacados de tus capturas).
     --   far = se activa desde lejos (Far range) | ranges = duraciones en segundos
@@ -5299,9 +5302,9 @@ end
         },
         chance = {
             name = "Chance One Shot", enabled = true, far = true,
-            ids = idSet({"133491532453922", "90499469533503"}), -- One Shot inicio / final
+            ids = idSet({"90499469533503"}), -- solo el One Shot final (el disparo)
             -- el One Shot dura entre estos segundos (Coin Flip y Hat Fix duran menos)
-            ranges = {{0.8, 1.1}},
+            ranges = {{0.78, 0.9}}, -- solo el disparo (0.83 s), no el inicio (1.0 s)
         },
         dusekkar = {
             name = "Dusekkar Plasma Ray", enabled = true, far = true,
