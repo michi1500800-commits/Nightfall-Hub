@@ -40,7 +40,6 @@ local Config = {
     -- One Shot automatico
     -- IDs aprendidos o pegados a mano: ["rbxassetid://123"] = true
     OneShotAnimationIds = {
-        ["rbxassetid://76649505662612"] = true,
         ["rbxassetid://133491532453922"] = true, -- One Shot (inicio)
         ["rbxassetid://90499469533503"] = true,  -- One Shot (final)
     },
@@ -5274,6 +5273,7 @@ end
     -- animaciones que NUNCA deben activarlo (ni aprenderse)
     local blockedIds = idSet({
         "88851377209988", -- Chance Coin Flip
+        "90499469533503", -- One Shot final: Chance solo usa el 133491532453922
     })
 
     -- habilidades que activan Raging Pace (IDs sacados de tus capturas).
@@ -5308,8 +5308,8 @@ end
             range = 100,
             -- inicio y final del One Shot; las skins nuevas se detectan por
             -- duracion y, si apuntan hacia ti, su ID se aprende solo
-            ids = idSet({"133491532453922", "90499469533503"}),
-            ranges = {{0.78, 1.1}},
+            ids = idSet({"133491532453922"}),
+            ranges = {{0.95, 1.1}},
         },
         dusekkar = {
             name = "Dusekkar Plasma Ray", enabled = true, far = true,
