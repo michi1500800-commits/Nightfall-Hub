@@ -1,6 +1,3 @@
--- todo va en una funcion para poder recargar al cambiar de idioma
-local function NightfallMain()
-
 --==================================================
 -- NIGHTFALL HUB v0.3 (Forsaken)
 -- Survivors | Killers | ESP | Estamina
@@ -435,13 +432,15 @@ Config.IgnoredItems = {
     "epicsauce", "witch", "fruit", "candy", "cookie", "elixir", "drink",
     "glock", "assaultrifle", "broadsword", "gravitygun", "flashlight",
     "spraybottle", "greenkey",
+    -- variantes y nombres alternos de los mismos objetos
+    "bloxy", "burger", "slate", "epic", "sauce", "brew", "christmas",
+    "shrink", "change", "dummy", "rifle", "sword", "bottle", "glock19",
+    "fakemedkit", "fakebloxy", "colatest",
 }
 
 -- true si tienes uno de esos objetos en la mano
-Config.ItemSeen = setmetatable({}, {__mode = "k"})
-
-function Config.HoldingItem(model)
-    local character = model or game:GetService("Players").LocalPlayer.Character
+function Config.HoldingItem()
+    local character = game:GetService("Players").LocalPlayer.Character
     if not character then return false end
 
     for _, child in ipairs(character:GetChildren()) do
@@ -450,16 +449,13 @@ function Config.HoldingItem(model)
 
             for _, word in ipairs(Config.IgnoredItems) do
                 if string.find(name, word, 1, true) then
-                    Config.ItemSeen[character] = os.clock()
                     return true
                 end
             end
         end
     end
 
-    -- el objeto se gasta antes de que acabe la animacion
-    local last = Config.ItemSeen[character]
-    return last ~= nil and os.clock() - last < 1
+    return false
 end
 
 local function isOneShotTrack(track)
@@ -5251,7 +5247,8 @@ end
     local button, lastPress = nil, 0
     local meleeRange, farRange = 40, 200
     local extraIds = {} -- IDs aprendidos por el Skin Scanner (interno)
-    local durationMatch = true -- fijo: tambien detecta skins nuevas por duracion
+    -- solo se activa por ID (los de la lista + los que aprende el Skin Scanner)
+    local durationMatch = false
     local trackState = setmetatable({}, {__mode = "k"})
     local lastText, holdUntil = "", 0
 
@@ -5264,6 +5261,9 @@ end
 
         return set
     end
+
+    -- animaciones que NUNCA deben activarlo (ni aprenderse)
+    local blockedIds = idSet({"88851377209988"}) -- Chance Coin Flip
 
     -- habilidades que activan Raging Pace (IDs sacados de tus capturas).
     --   far = se activa desde lejos (Far range) | ranges = duraciones en segundos
@@ -5291,7 +5291,7 @@ end
         },
         chance = {
             name = "Chance One Shot", enabled = true, far = true,
-            ids = idSet({"76649505662612", "133491532453922", "90499469533503"}),
+            ids = idSet({"133491532453922", "90499469533503"}), -- One Shot inicio / final
             -- el One Shot dura entre estos segundos (Coin Flip y Hat Fix duran menos)
             ranges = {{0.8, 1.1}},
         },
@@ -5433,6 +5433,10 @@ end
         local animation = track.Animation
         local id = animation and animation.AnimationId
 
+        if id and blockedIds[id] then
+            return false
+        end
+
         if id and (def.ids[id] or extraIds[id]) then
             return true
         end
@@ -5528,10 +5532,6 @@ end
 
                         st.position = position
 
-                        if Config.HoldingItem(model) then
-                            st.decided = true
-                        end
-
                         -- el largo puede tardar unos frames en cargar: se decide
                         -- en cuanto coincide o a los 0.5 s
                         if not st.decided then
@@ -5602,30 +5602,14 @@ end
             local humanoid = model:FindFirstChildOfClass("Humanoid")
             local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
 
-            if def and animator and Config.HoldingItem(model) then
-                for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
-                    local animation = track.Animation
-                    local id = animation and animation.AnimationId
-
-                    if id and isActionTrack(track) then
-                        -- no contar esta reproduccion
-                        learnSeen[track] = track.TimePosition
-
-                        if extraIds[id] then
-                            extraIds[id] = nil
-                            learnCount[id] = nil
-                            learned = true -- guardar el cambio
-                        end
-                    end
-                end
-            elseif def and animator then
+            if def and animator then
                 for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
                     local animation = track.Animation
                     local id = animation and animation.AnimationId
 
                     if id and id ~= "" and isActionTrack(track)
                         and track.Length > 0
-                        and not def.ids[id] and not extraIds[id] then
+                        and not def.ids[id] and not extraIds[id] and not blockedIds[id] then
                         local position = track.TimePosition
                         local last = learnSeen[track]
 
@@ -5642,8 +5626,8 @@ end
 
                         learnSeen[track] = position
 
-                        -- la ve dos veces: es una habilidad, no casualidad
-                        if (learnCount[id] or 0) >= 2 then
+                        -- coincide con la duracion de una habilidad conocida: se aprende
+                        if (learnCount[id] or 0) >= 1 then
                             extraIds[id] = true
                             learned = true
                         end
@@ -5667,18 +5651,6 @@ end
     --==================================================
     -- INTERFAZ (solo el interruptor)
     --==================================================
-
-    box:AddSlider("RP_Range", {
-        Text = "Ability range", Default = 40, Min = 10, Max = 100,
-        Rounding = 0, Suffix = " studs",
-        Callback = function(Value) meleeRange = Value end,
-    })
-
-    box:AddSlider("RP_ChanceRange", {
-        Text = "Chance range", Default = 200, Min = 20, Max = 300,
-        Rounding = 0, Suffix = " studs",
-        Callback = function(Value) farRange = Value end,
-    })
 
     box:AddToggle("RP_AutoRagingPace", {
         Text = "Auto Raging Pace",
@@ -5715,310 +5687,6 @@ end
     end)
 end)()
 
-
---==================================================
--- AUTO 404 ERROR (John Doe)
---==================================================
-
-;(function()
-    local Players = game:GetService("Players")
-    local box = Library.HubAutoTab:AddRightGroupbox("Auto 404 Error")
-    local status = box:AddLabel("Status: off", true)
-
-    local enabled = false
-    local running, onlyListed, lastStun = false, true, false
-    local button = nil
-
-    local early, durationMatch = true, true
-    local logAnims = false
-    local meleeRange, farRange = 10, 200
-    local trackState = setmetatable({}, {__mode = "k"})
-    local Order = {"shedletsky", "guest1337", "chance", "janedoe", "twotime"}
-    -- IDs y duraciones de las habilidades que stunean
-    local Sources = {
-        shedletsky = {name = "Shedletsky", enabled = true,
-            ids = {"116618003477002", "129350172653792", "120960166545157"}, ranges = {{0.95, 1.25}}},
-        guest1337 = {name = "Guest 1337", enabled = true,
-            exactOnly = true,
-            ids = {"87259391926321"}, ranges = {}},
-        chance = {name = "Chance", enabled = true, far = true,
-            ids = {"76649505662612", "133491532453922", "90499469533503"}, ranges = {{0.8, 1.1}}},
-        janedoe = {name = "Jane Doe", enabled = true, exactOnly = true,
-            ids = {"111918351126361"}, ranges = {{0.9, 1.05}, {1.5, 1.6}}},
-        twotime = {name = "Two Time", enabled = true,
-            ids = {"100725497418533"}, ranges = {{1.1, 1.25}}},
-    }
-
-    local lastText, holdUntil = "", 0
-
-    local function say(text, hold)
-        if not hold and os.clock() < holdUntil then return end
-        if hold then holdUntil = os.clock() + hold end
-        if text == lastText then return end
-        lastText = text
-        print("[Auto404] " .. text)
-        pcall(function() status:SetText("Status: " .. text) end)
-    end
-
-    local function normalize(text)
-        return (string.lower(tostring(text)):gsub("[^%w]", ""))
-    end
-
-    local function isJohnDoe(character)
-        return character and character.Parent and character.Parent.Name == "Killers"
-            and string.find(normalize(character.Name), "johndoe", 1, true) ~= nil
-    end
-
-    -- que survivor de la lista es el que te pego
-    local function attackerSource(name)
-        local folder = workspace:FindFirstChild("Players")
-        local survivors = folder and folder:FindFirstChild("Survivors")
-
-        for _, model in ipairs(survivors and survivors:GetChildren() or {}) do
-            local player = Players:GetPlayerFromCharacter(model)
-
-            if (player and player.Name == name) or model:GetAttribute("Username") == name then
-                local key = normalize(model.Name)
-                for _, id in ipairs(Order) do
-                    if string.find(key, id, 1, true) then
-                        return Sources[id]
-                    end
-                end
-                return nil
-            end
-        end
-
-        return nil
-    end
-
-    ------------------------------------------------------------ boton
-    local function findButton()
-        local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
-        for _, object in ipairs(playerGui and playerGui:GetDescendants() or {}) do
-            if object:IsA("GuiObject") and not object:FindFirstAncestor("TouchGui") then
-                local name = normalize(object.Name)
-                local text = (object:IsA("TextLabel") or object:IsA("TextButton"))
-                    and normalize(object.Text) or ""
-
-                if string.find(name, "404", 1, true) or string.find(text, "404", 1, true) then
-                    local found = object:IsA("GuiButton") and object
-                        or object:FindFirstAncestorWhichIsA("GuiButton")
-                        or object:FindFirstChildWhichIsA("GuiButton", true)
-                    if found then return found end
-                end
-            end
-        end
-    end
-
-    local function fireSignal(target, name)
-        local fired = 0
-        pcall(function()
-            local signal = target[name]
-            if getconnections then
-                for _, connection in ipairs(getconnections(signal)) do
-                    pcall(connection.Fire, connection)
-                    fired += 1
-                end
-            elseif firesignal then
-                firesignal(signal)
-                fired += 1
-            end
-        end)
-        return fired
-    end
-
-    local function press(target)
-        if fireSignal(target, "Activated") > 0 then return end
-        if fireSignal(target, "MouseButton1Click") > 0 then return end
-        if fireSignal(target, "MouseButton1Down") > 0 then
-            fireSignal(target, "MouseButton1Up")
-            return
-        end
-        pcall(function()
-            local vim = game:GetService("VirtualInputManager")
-            local inset = game:GetService("GuiService"):GetGuiInset()
-            local pos = target.AbsolutePosition + target.AbsoluteSize / 2
-            vim:SendTouchEvent(8, 0, pos.X, pos.Y + inset.Y)
-            vim:SendTouchEvent(8, 2, pos.X, pos.Y + inset.Y)
-        end)
-    end
-
-    ------------------------------------------------ igual que Raging Pace
-    local function pressOnStun(character)
-        local attacker = tostring(character:GetAttribute("RecentAttacker"))
-        local source = attackerSource(attacker)
-
-        if onlyListed then
-            if not source then return say("stun by " .. attacker .. ": not in list", 4) end
-            if not source.enabled then return say(source.name .. " is turned off", 4) end
-        end
-
-        if not button then return say("stunned, but 404 button not found", 4) end
-
-        local before = character:GetAttribute("AbilityLastUsed")
-
-        for _ = 1, 10 do
-            press(button)
-            task.wait(0.15)
-            if character:GetAttribute("AbilityLastUsed") ~= before then
-                return say("404 USED while stunned", 5)
-            end
-            if character:GetAttribute("Stunned") ~= true then break end
-        end
-
-        say("stunned, pressed, but 404 did not activate", 5)
-    end
-
-    ------------------------------------------- antes de que te peguen
-    local function matches(source, track)
-        local animation = track.Animation
-        local id = animation and animation.AnimationId or ""
-        for _, number in ipairs(source.ids) do
-            if id == "rbxassetid://" .. number then return true end
-        end
-        if durationMatch and not source.exactOnly then
-            for _, range in ipairs(source.ranges) do
-                if track.Length >= range[1] and track.Length <= range[2] then
-                    return true
-                end
-            end
-        end
-        return false
-    end
-
-    -- devuelve el survivor que acaba de empezar un ataque contra ti
-    local function incoming(character)
-        local root = character:FindFirstChild("HumanoidRootPart")
-        local folder = workspace:FindFirstChild("Players")
-        local survivors = folder and folder:FindFirstChild("Survivors")
-        if not root or not survivors then return nil end
-
-        local found = nil
-
-        for _, model in ipairs(survivors:GetChildren()) do
-            local key = normalize(model.Name)
-            local source = nil
-            for _, id in ipairs(Order) do
-                if string.find(key, id, 1, true) then source = Sources[id] end
-            end
-
-            local part = model:FindFirstChild("HumanoidRootPart")
-            local humanoid = model:FindFirstChildOfClass("Humanoid")
-            local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
-
-            -- con un objeto en la mano la animacion no es un ataque
-            local item = model:FindFirstChildOfClass("Tool")
-
-            if source and source.enabled and part and animator and not item
-                and humanoid.Health > 0
-                and (part.Position - root.Position).Magnitude
-                    <= (source.far and farRange or meleeRange) then
-                for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
-                    local priority = track.Priority
-                    if not track.Looped and track.Length > 0
-                        and priority ~= Enum.AnimationPriority.Core
-                        and priority ~= Enum.AnimationPriority.Idle
-                        and priority ~= Enum.AnimationPriority.Movement then
-                        local seen = trackState[track]
-                        local position = track.TimePosition
-                        -- solo al principio de la animacion, y una sola vez
-                        if (not seen or position < seen - 0.1) and position < 0.35 then
-                            local animation = track.Animation
-                            local id = animation and animation.AnimationId or "?"
-
-                            if logAnims then
-                                print(string.format("[Anim] %s %s %.2fs",
-                                    source.name, id, track.Length))
-                            end
-
-                            if matches(source, track) then
-                                found = source
-                            end
-                        end
-                        trackState[track] = position
-                    end
-                end
-            end
-        end
-
-        return found
-    end
-
-    local function pressEarly(character, source)
-        if not button then return say("404 button not found", 4) end
-
-        local before = character:GetAttribute("AbilityLastUsed")
-        for _ = 1, 5 do
-            press(button)
-            task.wait(0.12)
-            if character:GetAttribute("AbilityLastUsed") ~= before then
-                return say("404 USED before " .. source.name .. " hit", 5)
-            end
-            if character:GetAttribute("Stunned") == true then break end
-        end
-
-        say(source.name .. " attacked, 404 did not activate (cooldown?)", 4)
-    end
-
-    local function check()
-        local character = LocalPlayer.Character
-        if not isJohnDoe(character) then
-            lastStun = false
-            return say("you are not John Doe in a match")
-        end
-
-        if not button or not button.Parent then
-            button = findButton()
-        end
-
-        local stunned = character:GetAttribute("Stunned") == true
-
-        if early and not stunned then
-            local source = incoming(character)
-            if source then return pressEarly(character, source) end
-        end
-
-        if stunned and not lastStun then
-            lastStun = true
-            pressOnStun(character)
-        else
-            lastStun = stunned
-            say(button and "ready, waiting for a stun" or "404 button not found")
-        end
-    end
-
-    box:AddToggle("J404_Auto", {
-        Text = "Auto 404 Error",
-        Tooltip = "Uses 404 Error when a survivor starts a stun attack.",
-        Default = false,
-        Callback = function(Value)
-            enabled = Value
-            if not Value then return say("off", 0.1) end
-            if running then return end
-            running = true
-            task.spawn(function()
-                while enabled do
-                    local ok, problem = pcall(check)
-                    if not ok then say("error: " .. tostring(problem), 3) end
-                    task.wait(0.05)
-                end
-                running = false
-            end)
-        end,
-    })
-
-    box:AddSlider("J404_Range", {
-        Text = "Ability range", Default = 10, Min = 3, Max = 30,
-        Rounding = 0, Suffix = " studs",
-        Callback = function(Value) meleeRange = Value end,
-    })
-
-    box:AddSlider("J404_ChanceRange", {
-        Text = "Chance range", Default = 200, Min = 20, Max = 300,
-        Rounding = 0, Suffix = " studs",
-        Callback = function(Value) farRange = Value end,
-    })
-end)()
 
 local ESPTab = Window:AddTab("ESP", "eye")
 local ESPMain = ESPTab:AddLeftGroupbox("ESP")
@@ -7750,54 +7418,6 @@ pcall(function()
     Library.ToggleKeybind = Library.Options.MenuKeybind
 end)
 
--- IDIOMA: se guarda y el script se cierra y vuelve a cargar
-;(function()
-    local current = "English"
-    pcall(function()
-        if isfile and isfile("NightfallHub/language.txt") then
-            current = readfile("NightfallHub/language.txt")
-        elseif getgenv and getgenv().NightfallLanguage then
-            current = getgenv().NightfallLanguage
-        end
-    end)
-    Library.HubLanguage = current == "Español" and "Español" or "English"
-
-    local reloading = false
-
-    MenuGroup:AddDropdown("HubLanguage", {
-        Text = "Language / Idioma",
-        Values = {"English", "Español"},
-        Default = Library.HubLanguage,
-        Callback = function(value)
-            if reloading or not value or value == Library.HubLanguage then return end
-            reloading = true
-
-            pcall(function()
-                if getgenv then getgenv().NightfallLanguage = value end
-                if writefile then
-                    if makefolder and isfolder and not isfolder("NightfallHub") then
-                        makefolder("NightfallHub")
-                    end
-                    writefile("NightfallHub/language.txt", value)
-                end
-            end)
-
-            task.spawn(function()
-                -- apagar todo antes de cerrar para que no quede nada corriendo
-                for _, toggle in pairs(Library.Toggles) do
-                    if toggle.Value then
-                        pcall(function() toggle:SetValue(false) end)
-                    end
-                end
-                task.wait(0.5)
-                Library:Unload()
-                task.wait(1)
-                NightfallMain()
-            end)
-        end,
-    })
-end)()
-
 MenuGroup:AddButton("Unload Script", function()
     Library:Unload()
 end)
@@ -7810,7 +7430,7 @@ local addonsOk, addonsErr = pcall(function()
     SaveManager:SetLibrary(Library)
 
     SaveManager:IgnoreThemeSettings()
-    SaveManager:SetIgnoreIndexes({"MenuKeybind", "HubLanguage"})
+    SaveManager:SetIgnoreIndexes({"MenuKeybind"})
 
     ThemeManager:SetFolder("NightfallHub")
     SaveManager:SetFolder("NightfallHub/Forsaken")
@@ -7844,161 +7464,3 @@ end
 print(ScriptInfo.Name .. " v" .. ScriptInfo.Version .. " loaded.")
 
 NotifyFn("v" .. ScriptInfo.Version .. " loaded successfully.")
-
-
---==================================================
--- TRADUCCION AL ESPANOL (cambia los textos del menu)
---==================================================
-
-;(function()
-    if Library.HubLanguage ~= "Español" or not Library.ScreenGui then return end
-
-    local ES = {
-        ["Home"] = "Inicio",
-        ["Updates"] = "Novedades",
-        ["Survivors"] = "Supervivientes",
-        ["Auto"] = "Automático",
-        ["Stamina"] = "Resistencia",
-        ["Farm"] = "Farm",
-        ["Settings"] = "Configuración",
-        ["Copy Invite"] = "Copiar Invitación",
-        ["Perfect Shot"] = "Disparo Perfecto",
-        ["Skin Scanner"] = "Detector de Skins",
-        ["One Shot Time [Min]"] = "Duración del Disparo [Mín.]",
-        ["One Shot Time [Max]"] = "Duración del Disparo [Máx.]",
-        ["Aim Speed"] = "Velocidad de Apuntado",
-        ["One Shot Lead (ms)"] = "Anticipación de Disparo (ms)",
-        ["One Shot Range"] = "Alcance de Disparo",
-        ["Final Snap"] = "Ajuste Final",
-        ["Turn Anticipation"] = "Anticipación de Giro",
-        ["Slash Aimlock"] = "Aimlock Slash",
-        ["Max distance"] = "Distancia máxima",
-        ["Lock time"] = "Tiempo de fijado",
-        ["Auto Slash"] = "Corte Automático",
-        ["Distance"] = "Distancia",
-        ["Debug"] = "Depuración",
-        ["Lock"] = "Fijado",
-        ["Targeting"] = "Objetivos",
-        ["Killer Aimlock"] = "Aimlock de Asesinos",
-        ["Aimlock Button"] = "Botón de Aimlock",
-        ["Aimlock [Body]"] = "Aimlock [Cuerpo]",
-        ["Aimlock [Camera]"] = "Aimlock [Cámara]",
-        ["Button Size"] = "Tamaño del Botón",
-        ["Button Color [Off]"] = "Color del Botón [Apagado]",
-        ["Button Color [On]"] = "Color del Botón [Encendido]",
-        ["Killer Only"] = "Solo si eres Asesino",
-        ["Body Speed"] = "Velocidad del Cuerpo",
-        ["Camera Speed"] = "Velocidad de Cámara",
-        ["Camera Distance"] = "Distancia de Cámara",
-        ["Base Prediction (ms)"] = "Predicción Base (ms)",
-        ["Ping Fix"] = "Corrección de Ping",
-        ["Ping Fix [%]"] = "Corrección de Ping [%]",
-        ["Max Range (studs)"] = "Alcance Máximo (studs)",
-        ["Target Mode"] = "Modo de Objetivo",
-        ["Aimlock Part"] = "Parte a Apuntar",
-        ["On-Screen Only"] = "Solo en Pantalla",
-        ["Wall Check"] = "Detección de Paredes",
-        ["Auto Raging Pace"] = "Raging Pace Automático",
-        ["Auto 404 Error"] = "404 Error Automático",
-        ["Ability range"] = "Alcance de Habilidad",
-        ["Chance range"] = "Alcance de Chance",
-        ["Info"] = "Información",
-        ["Style"] = "Estilo",
-        ["ESP [Killers]"] = "ESP [Asesinos]",
-        ["ESP [Survivors]"] = "ESP [Supervivientes]",
-        ["ESP [Generators]"] = "ESP [Generadores]",
-        ["ESP [Medkits]"] = "ESP [Botiquines]",
-        ["ESP [Bloxy Colas]"] = "ESP [Bebidas Bloxy]",
-        ["ESP [Gifts]"] = "ESP [Regalos]",
-        ["ESP [Hallucinations] Noli"] = "ESP [Alucinaciones] Noli",
-        ["ESP [Minions]"] = "ESP [Esbirros]",
-        ["ESP [Traps]"] = "ESP [Trampas]",
-        ["ESP [Traps] John Doe"] = "ESP [Trampas] John Doe",
-        ["Scan Rate (s)"] = "Frecuencia de Escaneo (s)",
-        ["Role"] = "Rol",
-        ["Username"] = "Usuario",
-        ["Body Highlight"] = "Resaltado del Personaje",
-        ["Text Size"] = "Tamaño del Texto",
-        ["Color Killer"] = "Color Asesino",
-        ["Color Survivor"] = "Color Superviviente",
-        ["Generator at start"] = "Generador al inicio",
-        ["Generator at half"] = "Generador a la mitad",
-        ["Generator complete"] = "Generador completo",
-        ["Medkit Color"] = "Color Botiquín",
-        ["Color Bloxy Cola"] = "Color Bebida Bloxy",
-        ["Gift Color"] = "Color Regalo",
-        ["Border Color"] = "Color del Borde",
-        ["Hallucination Color"] = "Color de Alucinaciones",
-        ["Color Traps [Taph]"] = "Color Trampas [Taph]",
-        ["Color Traps [John Doe]"] = "Color Trampas [John Doe]",
-        ["Stamina [Infinite]"] = "Resistencia [Infinita]",
-        ["Stamina [Custom]"] = "Resistencia [Personalizada]",
-        ["Max Stamina"] = "Resistencia Máxima",
-        ["Drain Rate"] = "Gasto",
-        ["Regen Rate"] = "Recuperación",
-        ["Run Speed"] = "Velocidad al Correr",
-        ["Farm Settings"] = "Ajustes de Farm",
-        ["Farm Regalos"] = "Farmear Regalos",
-        ["Teleport wait"] = "Espera al teletransportar",
-        ["Interact wait"] = "Espera al interactuar",
-        ["Tries per gift"] = "Intentos por regalo",
-        ["Rescan time"] = "Tiempo de reescaneo",
-        ["Height"] = "Altura",
-        ["Extras"] = "Extras",
-        ["Session Panel"] = "Panel de Sesión",
-        ["Performance Mode (Coming soon)"] = "Modo de Rendimiento (Próximamente)",
-        ["Notifications"] = "Notificaciones",
-        ["Notifications [Custom]"] = "Notificaciones [Personalizadas]",
-        ["Duration (s)"] = "Duración (s)",
-        ["Test Notification"] = "Probar Notificación",
-        ["Menu"] = "Menú",
-        ["Open Keybind Menu"] = "Abrir Menú de Atajos",
-        ["Custom Cursor"] = "Cursor Personalizado",
-        ["Notification Side"] = "Lado de Notificaciones",
-        ["Menu Size (DPI)"] = "Tamaño del Menú (DPI)",
-        ["Menu Keybind"] = "Tecla del Menú",
-        ["Unload Script"] = "Cerrar Script",
-        ["Coming soon"] = "Próximamente",
-        ["Removed"] = "Quitado",
-        ["Coming in v0.4"] = "Próximo en v0.4",
-        ["Bug Fixes"] = "Errores Arreglados",
-        ["Themes"] = "Temas",
-        ["Configuration"] = "Configuración guardada",
-        ["A generator was completed!"] = "¡Se completó un generador!",
-        ["GENERATOR"] = "GENERADOR",
-        ["Survivors, Killers, ESP and Stamina in a single menu."] = "Supervivientes, Asesinos, ESP y Resistencia en un solo menú.",
-        ["Language switch: English, Spanish and more."] = "Cambio de idioma: inglés, español y más.",
-        ["- Fixed Shedletsky Aimlock"] = "- Arreglado el Aimlock de Shedletsky",
-        ["No bug fixes yet. Fixed bugs will be listed here."] = "Todavía no hay errores arreglados. Aquí saldrán.",
-    }
-
-    local function translate(text)
-        if ES[text] then return ES[text] end
-        local welcome = string.match(text, "^Welcome to (.+)%.$")
-        if welcome then return "Bienvenido a " .. welcome .. "." end
-        local version = string.match(text, "^Version (.+)$")
-        if version then return "Versión " .. version end
-        return nil
-    end
-
-    local function hook(object)
-        if not (object:IsA("TextLabel") or object:IsA("TextButton")) then return end
-
-        local function apply()
-            local new = translate(object.Text)
-            if new and new ~= object.Text then object.Text = new end
-        end
-
-        apply()
-        object:GetPropertyChangedSignal("Text"):Connect(apply)
-    end
-
-    for _, object in ipairs(Library.ScreenGui:GetDescendants()) do
-        hook(object)
-    end
-    Library.ScreenGui.DescendantAdded:Connect(hook)
-end)()
-
-end
-
-NightfallMain()
