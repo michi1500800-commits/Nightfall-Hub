@@ -5254,7 +5254,7 @@ end
     local connection = nil
     local button, lastPress = nil, 0
     local meleeRange, farRange = 40, 200
-    local extraIds = {} -- IDs aprendidos por el Skin Scanner (interno)
+    -- IDs aprendidos por el Skin Scanner (interno): cada survivor aprende los suyos
     -- solo se activa por ID (los de la lista + los que aprende el Skin Scanner)
     local durationMatch = false
     local trackState = setmetatable({}, {__mode = "k"})
@@ -5302,7 +5302,11 @@ end
         },
         chance = {
             name = "Chance One Shot", enabled = true, far = true,
-            ids = idSet({"90499469533503"}), -- solo el One Shot final (el disparo)
+            -- Chance se hizo aparte: SOLO el disparo de la pistola (One Shot final).
+            -- Nada de la carga/inicio, nada del Coin Flip, y tiene que verse
+            -- empezar la animacion (no una que ya iba a la mitad).
+            shotOnly = true,
+            ids = idSet({"90499469533503"}),
             -- el One Shot dura entre estos segundos (Coin Flip y Hat Fix duran menos)
             ranges = {{0.78, 0.9}}, -- solo el disparo (0.83 s), no el inicio (1.0 s)
         },
@@ -5322,6 +5326,11 @@ end
         "shedletsky", "guest1337", "twotime", "janedoe",
         "chance", "dusekkar", "veeronica",
     }
+
+    for key, def in pairs(Triggers) do
+        def.key = key
+        def.learned = {}
+    end
 
     -- mensaje de estado; "hold" = segundos que no lo pisa otro mensaje
     local function say(text, hold)
@@ -5448,7 +5457,7 @@ end
             return false
         end
 
-        if id and (def.ids[id] or extraIds[id]) then
+        if id and (def.ids[id] or def.learned[id]) then
             return true
         end
 
@@ -5549,7 +5558,10 @@ end
                             if matches(def, track) then
                                 st.decided = true
 
-                                if distance <= limit then
+                                if def.shotOnly and position > 0.3 then
+                                    -- Chance: una animacion que ya iba a la mitad
+                                    -- no es el disparo, se ignora
+                                elseif distance <= limit then
                                     trigger(def, distance)
                                 else
                                     say(string.format("%s too far (%d studs)",
@@ -5585,20 +5597,38 @@ end
 
     local function saveLearned()
         pcall(function()
-            local list = {}
+            local data = {}
 
-            for id in pairs(extraIds) do
-                list[#list + 1] = id
+            for key, def in pairs(Triggers) do
+                local list = {}
+
+                for id in pairs(def.learned) do
+                    list[#list + 1] = id
+                end
+
+                if #list > 0 then
+                    data[key] = list
+                end
             end
 
-            writefile(DataFile, HttpService:JSONEncode(list))
+            writefile(DataFile, HttpService:JSONEncode(data))
         end)
     end
 
     pcall(function()
         if isfile and isfile(DataFile) then
-            for _, id in ipairs(HttpService:JSONDecode(readfile(DataFile))) do
-                extraIds[id] = true
+            local data = HttpService:JSONDecode(readfile(DataFile))
+
+            for key, list in pairs(data) do
+                local def = Triggers[key]
+
+                if def and type(list) == "table" then
+                    for _, id in ipairs(list) do
+                        if not blockedIds[id] then
+                            def.learned[id] = true
+                        end
+                    end
+                end
             end
         end
     end)
@@ -5620,7 +5650,7 @@ end
 
                     if id and id ~= "" and isActionTrack(track)
                         and track.Length > 0
-                        and not def.ids[id] and not extraIds[id] and not blockedIds[id] then
+                        and not def.ids[id] and not def.learned[id] and not blockedIds[id] then
                         local position = track.TimePosition
                         local last = learnSeen[track]
 
@@ -5639,7 +5669,7 @@ end
 
                         -- coincide con la duracion de una habilidad conocida: se aprende
                         if (learnCount[id] or 0) >= 1 then
-                            extraIds[id] = true
+                            def.learned[id] = true
                             learned = true
                         end
                     end
