@@ -5259,6 +5259,7 @@ end
     local durationMatch = false
     local trackState = setmetatable({}, {__mode = "k"})
     local lastText, holdUntil = "", 0
+    local learnDirty = false -- hay IDs nuevos por guardar
 
     local function idSet(list)
         local set = {}
@@ -5273,7 +5274,6 @@ end
     -- animaciones que NUNCA deben activarlo (ni aprenderse)
     local blockedIds = idSet({
         "88851377209988", -- Chance Coin Flip
-        "133491532453922", -- One Shot inicio (sale al cargar la pistola, aun no dispara)
     })
 
     -- habilidades que activan Raging Pace (IDs sacados de tus capturas).
@@ -5302,13 +5302,14 @@ end
         },
         chance = {
             name = "Chance One Shot", enabled = true, far = true,
-            -- Chance se hizo aparte: SOLO el disparo de la pistola (One Shot final).
-            -- Nada de la carga/inicio, nada del Coin Flip, y tiene que verse
-            -- empezar la animacion (no una que ya iba a la mitad).
-            shotOnly = true,
-            ids = idSet({"90499469533503"}),
-            -- el One Shot dura entre estos segundos (Coin Flip y Hat Fix duran menos)
-            ranges = {{0.78, 0.9}}, -- solo el disparo (0.83 s), no el inicio (1.0 s)
+            -- Chance se hizo aparte: reacciona cuando APUNTA HACIA TI
+            -- (no cuando solo carga la pistola) y hasta 100 studs.
+            aimed = true,
+            range = 100,
+            -- inicio y final del One Shot; las skins nuevas se detectan por
+            -- duracion y, si apuntan hacia ti, su ID se aprende solo
+            ids = idSet({"133491532453922", "90499469533503"}),
+            ranges = {{0.78, 1.1}},
         },
         dusekkar = {
             name = "Dusekkar Plasma Ray", enabled = true, far = true,
@@ -5462,7 +5463,7 @@ end
         end
 
         -- skins nuevas: otro ID pero la misma duracion
-        if durationMatch and track.Length > 0 then
+        if (durationMatch or def.aimed) and track.Length > 0 then
             for _, range in ipairs(def.ranges) do
                 if track.Length >= range[1] and track.Length <= range[2] then
                     return true
@@ -5508,6 +5509,20 @@ end
         return nil
     end
 
+    -- true si el survivor esta mirando hacia ti (en horizontal)
+    local function aimedAt(part, root)
+        local look = part.CFrame.LookVector
+        local toMe = root.Position - part.Position
+        look = Vector3.new(look.X, 0, look.Z)
+        toMe = Vector3.new(toMe.X, 0, toMe.Z)
+
+        if look.Magnitude < 0.1 or toMe.Magnitude < 1 then
+            return true
+        end
+
+        return look.Unit:Dot(toMe.Unit) >= math.cos(math.rad(25))
+    end
+
     local function step()
         local root = slasherRoot()
 
@@ -5535,7 +5550,7 @@ end
 
             if def and def.enabled and part and animator and humanoid.Health > 0 then
                 local distance = (part.Position - root.Position).Magnitude
-                local limit = def.far and farRange or meleeRange
+                local limit = def.range or (def.far and farRange or meleeRange)
 
                 for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
                     if isActionTrack(track) then
@@ -5556,16 +5571,33 @@ end
                         -- en cuanto coincide o a los 0.5 s
                         if not st.decided then
                             if matches(def, track) then
-                                st.decided = true
+                                if def.aimed then
+                                    -- Chance: se espera a que apunte hacia ti
+                                    -- mientras dura la animacion
+                                    if position <= 1.2 and distance <= limit
+                                        and aimedAt(part, root) then
+                                        st.decided = true
 
-                                if def.shotOnly and position > 0.3 then
-                                    -- Chance: una animacion que ya iba a la mitad
-                                    -- no es el disparo, se ignora
-                                elseif distance <= limit then
-                                    trigger(def, distance)
+                                        local id = track.Animation
+                                            and track.Animation.AnimationId
+
+                                        if id and not def.ids[id]
+                                            and not def.learned[id] then
+                                            def.learned[id] = true
+                                            learnDirty = true
+                                        end
+
+                                        trigger(def, distance)
+                                    end
                                 else
-                                    say(string.format("%s too far (%d studs)",
-                                        def.name, math.floor(distance)), 2)
+                                    st.decided = true
+
+                                    if distance <= limit then
+                                        trigger(def, distance)
+                                    else
+                                        say(string.format("%s too far (%d studs)",
+                                            def.name, math.floor(distance)), 2)
+                                    end
                                 end
                             elseif now - st.started > 0.5 then
                                 st.decided = true
@@ -5643,7 +5675,7 @@ end
             local humanoid = model:FindFirstChildOfClass("Humanoid")
             local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
 
-            if def and animator then
+            if def and not def.aimed and animator then
                 for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
                     local animation = track.Animation
                     local id = animation and animation.AnimationId
@@ -5685,6 +5717,12 @@ end
     task.spawn(function()
         while not Library.Unloaded do
             pcall(scanSkins)
+
+            if learnDirty then
+                learnDirty = false
+                saveLearned()
+            end
+
             task.wait(0.25)
         end
     end)
