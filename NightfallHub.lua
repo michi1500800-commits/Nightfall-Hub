@@ -5668,6 +5668,18 @@ end
     -- INTERFAZ (solo el interruptor)
     --==================================================
 
+    box:AddSlider("RP_Range", {
+        Text = "Ability range", Default = 40, Min = 10, Max = 100,
+        Rounding = 0, Suffix = " studs",
+        Callback = function(Value) meleeRange = Value end,
+    })
+
+    box:AddSlider("RP_ChanceRange", {
+        Text = "Chance range", Default = 200, Min = 20, Max = 300,
+        Rounding = 0, Suffix = " studs",
+        Callback = function(Value) farRange = Value end,
+    })
+
     box:AddToggle("RP_AutoRagingPace", {
         Text = "Auto Raging Pace",
         Tooltip = "Uses Raging Pace when a survivor uses an ability.",
