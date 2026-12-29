@@ -41,6 +41,12 @@ local Config = {
     -- IDs aprendidos o pegados a mano: ["rbxassetid://123"] = true
     OneShotAnimationIds = {
         ["rbxassetid://76649505662612"] = true,
+        ["rbxassetid://133491532453922"] = true, -- One Shot (inicio)
+        ["rbxassetid://90499469533503"] = true,  -- One Shot (final)
+    },
+    -- animaciones que NUNCA son el One Shot (no se detectan ni se aprenden)
+    BlockedAnimationIds = {
+        ["rbxassetid://88851377209988"] = true, -- Coin Flip
     },
     OneShotKeywords = {"oneshot", "one shot", "one_shot"},
     OneShotExtraTime = 0.3,
@@ -465,7 +471,7 @@ local function isOneShotTrack(track)
 
     local animation = track.Animation
 
-    if not animation then
+    if not animation or Config.BlockedAnimationIds[animation.AnimationId] then
         return false
     end
 
@@ -527,8 +533,10 @@ local function loadLearned()
             local data = HttpService:JSONDecode(readfile(DataFile))
 
             for id in pairs(data.OneShot or {}) do
-                LearnedOneShot[id] = true
-                Config.OneShotAnimationIds[id] = true
+                if not Config.BlockedAnimationIds[id] then
+                    LearnedOneShot[id] = true
+                    Config.OneShotAnimationIds[id] = true
+                end
             end
         end
     end)
@@ -611,7 +619,7 @@ local function tryLearn(track)
 
     local id = animation.AnimationId
 
-    if Config.OneShotAnimationIds[id] then
+    if Config.OneShotAnimationIds[id] or Config.BlockedAnimationIds[id] then
         return
     end
 
