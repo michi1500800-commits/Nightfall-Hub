@@ -1688,8 +1688,15 @@ local function ensureItemESP(object, kind)
     highlight.OutlineColor = color
     highlight.OutlineTransparency = 0
     highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-    highlight.Adornee = object:IsA("Tool") and root or object
-    highlight.Parent = root
+    if object:IsA("Tool") then
+        -- un Tool no se puede usar como Adornee: el Highlight va dentro del Tool
+        -- sin Adornee y asi marca TODAS sus piezas, no solo el Handle (un cuadro)
+        highlight.Adornee = nil
+        highlight.Parent = object
+    else
+        highlight.Adornee = object
+        highlight.Parent = root
+    end
 
     local billboard = Instance.new("BillboardGui")
     billboard.Name = "ItemESPLabel"
@@ -6217,6 +6224,110 @@ end
     end)
 end)()
 
+
+--==================================================
+-- LMS: que el ESP siga marcando el cuerpo
+-- En Last Man Standing el juego pone sus propios Highlight rojos sobre el
+-- killer (y otros). Un objeto solo muestra un Highlight a la vez, asi que
+-- el del juego tapaba el nuestro y solo se veia la etiqueta. Mientras un
+-- objeto tenga ESP, se apagan los Highlight ajenos puestos sobre el;
+-- al quitar el ESP se restauran.
+--==================================================
+
+;(function()
+    local suppressed = {}   -- [highlight] = Enabled original
+    local connections = {}
+
+    local function isOurs(highlight)
+        return string.find(highlight.Name, "ESP", 1, true) ~= nil
+    end
+
+    -- el objeto (o uno de sus padres) tiene ESP nuestro
+    local function isTracked(target)
+        local current = target
+
+        while current and current ~= Workspace do
+            if ESPObjects[current] or GenObjects[current]
+                or ItemObjects[current] or EventObjects[current] then
+                return true
+            end
+
+            current = current.Parent
+        end
+
+        return false
+    end
+
+    local function consider(highlight)
+        if not highlight:IsA("Highlight") or isOurs(highlight)
+            or suppressed[highlight] ~= nil then
+            return
+        end
+
+        local target = highlight.Adornee or highlight.Parent
+
+        if target and isTracked(target) then
+            suppressed[highlight] = highlight.Enabled
+            highlight.Enabled = false
+
+            table.insert(connections,
+                highlight:GetPropertyChangedSignal("Enabled"):Connect(function()
+                    if suppressed[highlight] ~= nil and highlight.Enabled then
+                        highlight.Enabled = false
+                    end
+                end))
+        end
+    end
+
+    table.insert(connections, Workspace.DescendantAdded:Connect(consider))
+
+    local function restore()
+        for highlight, original in pairs(suppressed) do
+            suppressed[highlight] = nil
+
+            if highlight.Parent then
+                highlight.Enabled = original
+            end
+        end
+    end
+
+    task.spawn(function()
+        while not Library.Unloaded do
+            -- los que ya existian en killers, survivors y generadores
+            for _, objects in ipairs({ESPObjects, GenObjects}) do
+                for model in pairs(objects) do
+                    if model.Parent then
+                        for _, descendant in ipairs(model:GetDescendants()) do
+                            consider(descendant)
+                        end
+                    end
+                end
+            end
+
+            -- los que ya no tienen ESP vuelven a la normalidad
+            for highlight, original in pairs(suppressed) do
+                if not highlight.Parent then
+                    suppressed[highlight] = nil
+                elseif not isTracked(highlight.Adornee or highlight.Parent) then
+                    suppressed[highlight] = nil
+                    highlight.Enabled = original
+                end
+            end
+
+            task.wait(2)
+        end
+    end)
+
+    pcall(function()
+        Library:OnUnload(function()
+            for _, connection in ipairs(connections) do
+                connection:Disconnect()
+            end
+
+            restore()
+        end)
+    end)
+end)()
 
 local ESPTab = Window:AddTab("ESP", "eye")
 local ESPMain = ESPTab:AddLeftGroupbox("ESP")
