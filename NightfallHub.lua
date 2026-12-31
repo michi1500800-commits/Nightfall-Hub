@@ -6326,7 +6326,15 @@ ESPMain:AddToggle("ESPGifts", {
                 local lower = string.lower(name)
                 result = false
 
-                if not string.find(lower, "effectrange", 1, true) then
+                local excluded = string.find(lower, "effectrange", 1, true) ~= nil
+
+                for _, word in ipairs(cfg.Exclude or {}) do
+                    if string.find(lower, word, 1, true) then
+                        excluded = true
+                    end
+                end
+
+                if not excluded then
                     if cfg.Exact and cfg.Exact[lower] then
                         result = true
                     elseif cfg.Words then
@@ -6643,6 +6651,23 @@ ESPMain:AddToggle("ESPGifts", {
             return true
         end
 
+        -- sigue en el mapa y, si tiene Humanoid (minions), esta vivo
+        local function isAlive(object)
+            if not object:IsDescendantOf(Workspace) then
+                return false
+            end
+
+            if cfg.CheckAlive then
+                local humanoid = object:FindFirstChildOfClass("Humanoid")
+
+                if humanoid and humanoid.Health <= 0 then
+                    return false
+                end
+            end
+
+            return true
+        end
+
         local function tick()
             local character = LocalPlayer.Character
             local myRoot = character
@@ -6650,7 +6675,7 @@ ESPMain:AddToggle("ESPGifts", {
             local live = {}
 
             for object in pairs(tracked) do
-                if object.Parent then
+                if isAlive(object) then
                     live[object] = false
                 else
                     tracked[object] = nil
@@ -6668,7 +6693,7 @@ ESPMain:AddToggle("ESPGifts", {
             end
 
             for object in pairs(objects) do
-                if live[object] == nil or not object.Parent then
+                if live[object] == nil or not isAlive(object) then
                     remove(object)
                 end
             end
@@ -6725,6 +6750,7 @@ ESPMain:AddToggle("ESPGifts", {
         Name = "ESPHallucination",
         Color = Color3.fromRGB(180, 80, 255),
         Words = {"fake", "hallucin", "mirage"},
+        Exclude = {"door"}, -- las puertas falsas del mapa no son de Noli
         ModelsOnly = true,
 
         -- copias de Noli: modelos en Killers que no son de ningun jugador
@@ -6802,6 +6828,7 @@ ESPMain:AddToggle("ESPGifts", {
         Name = "ESPMinion",
         Color = Color3.fromRGB(255, 90, 180),
         Words = {"pizzadeliveryrig", "mafia", "zombie"},
+        CheckAlive = true, -- al morir el minion se quita el ESP
         ScanWorkspace = true,
         Label = minionLabel,
     })
