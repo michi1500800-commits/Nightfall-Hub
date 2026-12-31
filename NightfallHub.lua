@@ -997,7 +997,7 @@ local function ensureESP(model, isKiller)
 
     local data = ESPObjects[model]
 
-    if data and data.Root == root and data.IsKiller == isKiller then
+    if data and data.Root == root and data.IsKiller == isKiller and data.Highlight.Parent ~= nil and data.Billboard.Parent ~= nil then
         return data
     end
 
@@ -1356,7 +1356,7 @@ local function ensureGenESP(model)
 
     local data = GenObjects[model]
 
-    if data and data.Root == root then
+    if data and data.Root == root and data.Highlight.Parent ~= nil and data.Billboard.Parent ~= nil then
         return data
     end
 
@@ -1669,7 +1669,7 @@ local function ensureItemESP(object, kind)
 
     local data = ItemObjects[object]
 
-    if data and data.Root == root and data.Kind == kind then
+    if data and data.Root == root and data.Kind == kind and data.Highlight.Parent ~= nil and data.Billboard.Parent ~= nil then
         return data
     end
 
@@ -2522,7 +2522,7 @@ local function ensureEventESP(object, kind)
 
     local data = EventObjects[object]
 
-    if data and data.Root == root and data.Kind == kind then
+    if data and data.Root == root and data.Kind == kind and data.Highlight.Parent ~= nil and data.Billboard.Parent ~= nil then
         return data
     end
 
@@ -6279,7 +6279,8 @@ end)()
         end
     end
 
-    table.insert(connections, Workspace.DescendantAdded:Connect(consider))
+    -- game y no solo Workspace: el juego puede dejar su Highlight en otro lado
+    table.insert(connections, game.DescendantAdded:Connect(consider))
 
     local function restore()
         for highlight, original in pairs(suppressed) do
