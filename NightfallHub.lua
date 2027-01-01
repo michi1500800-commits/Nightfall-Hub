@@ -3325,6 +3325,13 @@ local ScriptInfo = {
     -- Ejemplo: "Fixed the camera drifting away from the character"
     BugFixes = {
         "Fixed Shedletsky Aimlock",
+        "Chance Aimlock: overshooting prediction, body shaking and slow reaction",
+        "Raging Pace no longer triggers when Chance only loads the gun",
+        "Coin Flip is no longer detected",
+        "ESP Hallucinations no longer marks fake doors",
+        "ESP Minions 1x1x1x1 is removed when the minion dies",
+        "ESP stays on Killer, Survivors, Generators and Items in LMS",
+        "Medkit ESP now follows the real shape",
     },
 }
 
@@ -3391,6 +3398,7 @@ do
     -- verde = agregado, rojo = quitado
     local GREEN = Color3.fromRGB(80, 255, 120)
     local RED = Color3.fromRGB(255, 80, 80)
+    local AMBER = Color3.fromRGB(255, 200, 60)
 
     -- el color se aplica con RichText (la libreria no lo pisa al refrescar
     -- el tema) y ademas con TextColor3 como respaldo
@@ -3435,6 +3443,14 @@ do
         "Auto tab (Auto Raging Pace)",
         "Aimlock tab",
         "Chance item filter",
+        "New Chance Aimlock (replaces the old Chance options)",
+        "Chance Aimlock: new prediction, 90 stud limit, Final Snap",
+        "Chance Aimlock sliders: Targeting, Prediction and Timing",
+        "Chance Skin Scanner (built in)",
+        "Raging Pace sliders: Melee Range (25) and Far Range (90)",
+        "Raging Pace Skin Scanner (learns new skins)",
+        "Raging Pace: Chance One Shot only when aimed at you",
+        "ESP optimization: Hallucinations, Traps, John Doe and Minions",
     }) do
         addLine(NewBox, "+ " .. line, GREEN)
     end
@@ -3445,6 +3461,8 @@ do
         "Auto Fried Chicken",
         "Auto Void Rush",
         "Auto Wall Grab",
+        "Old Chance options (Perfect Shot, One Shot Time, Aim Speed, One Shot Lead, One Shot Range, Turn Anticipation)",
+        "Raging Pace Triggers, From Far, Capture and Extra IDs options (now built in)",
     }) do
         addLine(RemovedBox, "- " .. line, RED)
     end
@@ -3459,7 +3477,7 @@ do
         FixBox:AddLabel("No bug fixes yet. Fixed bugs will be listed here.", true)
     else
         for _, fix in ipairs(ScriptInfo.BugFixes) do
-            FixBox:AddLabel("- " .. fix, true)
+            addLine(FixBox, "- " .. fix, AMBER)
         end
     end
 end
@@ -6235,8 +6253,10 @@ end)()
 --==================================================
 
 ;(function()
-    local suppressed = {}   -- [highlight] = Enabled original
-    local connections = {}
+    -- [highlight] = {Enabled original, conexion que lo mantiene apagado}
+    local suppressed = {}
+    local swept = setmetatable({}, {__mode = "k"}) -- modelos ya revisados
+    local listener
 
     local function isOurs(highlight)
         return string.find(highlight.Name, "ESP", 1, true) ~= nil
@@ -6258,46 +6278,59 @@ end)()
         return false
     end
 
-    local function consider(highlight)
-        if not highlight:IsA("Highlight") or isOurs(highlight)
-            or suppressed[highlight] ~= nil then
+    local function release(highlight, restore)
+        local entry = suppressed[highlight]
+
+        if not entry then
             return
         end
 
-        local target = highlight.Adornee or highlight.Parent
+        suppressed[highlight] = nil
+        entry[2]:Disconnect()
+
+        if restore and highlight.Parent then
+            highlight.Enabled = entry[1]
+        end
+    end
+
+    local function consider(object)
+        -- ClassName es mucho mas barato que IsA: esto corre por cada
+        -- instancia nueva del juego
+        if object.ClassName ~= "Highlight" or suppressed[object] then
+            return
+        end
+
+        if isOurs(object) then
+            return
+        end
+
+        local target = object.Adornee or object.Parent
 
         if target and isTracked(target) then
-            suppressed[highlight] = highlight.Enabled
-            highlight.Enabled = false
-
-            table.insert(connections,
-                highlight:GetPropertyChangedSignal("Enabled"):Connect(function()
-                    if suppressed[highlight] ~= nil and highlight.Enabled then
-                        highlight.Enabled = false
+            suppressed[object] = {
+                object.Enabled,
+                object:GetPropertyChangedSignal("Enabled"):Connect(function()
+                    if object.Enabled then
+                        object.Enabled = false
                     end
-                end))
+                end),
+            }
+
+            object.Enabled = false
         end
     end
 
     -- game y no solo Workspace: el juego puede dejar su Highlight en otro lado
-    table.insert(connections, game.DescendantAdded:Connect(consider))
-
-    local function restore()
-        for highlight, original in pairs(suppressed) do
-            suppressed[highlight] = nil
-
-            if highlight.Parent then
-                highlight.Enabled = original
-            end
-        end
-    end
+    listener = game.DescendantAdded:Connect(consider)
 
     task.spawn(function()
         while not Library.Unloaded do
-            -- los que ya existian en killers, survivors y generadores
+            -- los Highlight que ya existian: cada modelo se revisa UNA vez
             for _, objects in ipairs({ESPObjects, GenObjects}) do
                 for model in pairs(objects) do
-                    if model.Parent then
+                    if not swept[model] and model.Parent then
+                        swept[model] = true
+
                         for _, descendant in ipairs(model:GetDescendants()) do
                             consider(descendant)
                         end
@@ -6306,12 +6339,11 @@ end)()
             end
 
             -- los que ya no tienen ESP vuelven a la normalidad
-            for highlight, original in pairs(suppressed) do
+            for highlight in pairs(suppressed) do
                 if not highlight.Parent then
-                    suppressed[highlight] = nil
+                    release(highlight, false)
                 elseif not isTracked(highlight.Adornee or highlight.Parent) then
-                    suppressed[highlight] = nil
-                    highlight.Enabled = original
+                    release(highlight, true)
                 end
             end
 
@@ -6321,11 +6353,11 @@ end)()
 
     pcall(function()
         Library:OnUnload(function()
-            for _, connection in ipairs(connections) do
-                connection:Disconnect()
-            end
+            listener:Disconnect()
 
-            restore()
+            for highlight in pairs(suppressed) do
+                release(highlight, true)
+            end
         end)
     end)
 end)()
