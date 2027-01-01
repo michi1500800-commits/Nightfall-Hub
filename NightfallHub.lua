@@ -3518,7 +3518,7 @@ local function header(text)
     end
 end
 
-local MAX_RANGE = 90          -- studs: limite del Aimlock (slider)
+local MAX_RANGE = 100         -- studs: limite del Aimlock (slider)
 local MIN_LENGTH = 0.8        -- largo minimo de una animacion de disparo (fijo)
 local MAX_LENGTH = 1.1        -- largo maximo de una animacion de disparo (fijo)
 local EXTRA_TIME = 0.15       -- se sigue apuntando un poco despues de la animacion
@@ -3941,7 +3941,7 @@ end)
 
 MainGroup:AddToggle("ChanceAimlock", {
     Text = "Chance Aimlock",
-    Tooltip = "Aims the One Shot at the nearest killer (max 90 studs).",
+    Tooltip = "Aims the One Shot at the nearest killer (max 100 studs).",
     Default = false,
     Callback = function(Value)
         enabled = Value
@@ -3960,7 +3960,7 @@ status = MainGroup:AddLabel("Status: off", true)
 header("Targeting")
 
 MainGroup:AddSlider("CA_MaxRange", {
-    Text = "Max Range", Default = MAX_RANGE, Min = 20, Max = 150,
+    Text = "Max Range", Default = MAX_RANGE, Min = 20, Max = 100,
     Rounding = 0, Suffix = " studs",
     Tooltip = "Killers farther than this are ignored.",
     Callback = function(Value) MAX_RANGE = Value end,
@@ -7196,7 +7196,8 @@ local function groundPosition(data)
     return data.Ground
 end
 
--- circulo con relleno pegado al piso: una pieza plana, no un adorno
+-- circulo SIN relleno: una pieza plana invisible con un borde dibujado
+-- encima (SurfaceGui + UIStroke), pegada al piso
 local function updateRing(data, kind)
     if not Settings.ShowRange then
         if data.Ring then
@@ -7216,12 +7217,38 @@ local function updateRing(data, kind)
         ring.CanTouch = false
         ring.CanQuery = false
         ring.CastShadow = false
-        ring.Material = Enum.Material.SmoothPlastic
-        ring.Transparency = 0.75
+        ring.Transparency = 1
         ring.Size = Vector3.new(0.1, kind.radius * 2, kind.radius * 2)
         ring.Archivable = false
+
+        -- la tapa de arriba del cilindro (ya girado) es la cara "Right"
+        local gui = Instance.new("SurfaceGui")
+        gui.Face = Enum.NormalId.Right
+        gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+        gui.PixelsPerStud = 12
+        gui.AlwaysOnTop = false
+        gui.LightInfluence = 0
+        gui.Archivable = false
+        gui.Parent = ring
+
+        local frame = Instance.new("Frame")
+        frame.BackgroundTransparency = 1
+        frame.BorderSizePixel = 0
+        frame.Size = UDim2.fromScale(1, 1)
+        frame.Parent = gui
+
+        local corner = Instance.new("UICorner")
+        corner.CornerRadius = UDim.new(1, 0)
+        corner.Parent = frame
+
+        local stroke = Instance.new("UIStroke")
+        stroke.Thickness = 8
+        stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+        stroke.Parent = frame
+
         ring.Parent = Workspace.CurrentCamera or Workspace
         data.Ring = ring
+        data.RingStroke = stroke
         data.RingColor = nil
     end
 
@@ -7235,7 +7262,7 @@ local function updateRing(data, kind)
 
     if data.RingColor ~= Settings.Color then
         data.RingColor = Settings.Color
-        data.Ring.Color = Settings.Color
+        data.RingStroke.Color = Settings.Color
     end
 end
 
