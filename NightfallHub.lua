@@ -3325,13 +3325,6 @@ local ScriptInfo = {
     -- Ejemplo: "Fixed the camera drifting away from the character"
     BugFixes = {
         "Fixed Shedletsky Aimlock",
-        "Chance Aimlock: overshooting prediction, body shaking and slow reaction",
-        "Raging Pace no longer triggers when Chance only loads the gun",
-        "Coin Flip is no longer detected",
-        "ESP Hallucinations no longer marks fake doors",
-        "ESP Minions 1x1x1x1 is removed when the minion dies",
-        "ESP stays on Killer, Survivors, Generators and Items in LMS",
-        "Medkit ESP now follows the real shape",
     },
 }
 
@@ -3443,14 +3436,6 @@ do
         "Auto tab (Auto Raging Pace)",
         "Aimlock tab",
         "Chance item filter",
-        "New Chance Aimlock (replaces the old Chance options)",
-        "Chance Aimlock: new prediction, 90 stud limit, Final Snap",
-        "Chance Aimlock sliders: Targeting, Prediction and Timing",
-        "Chance Skin Scanner (built in)",
-        "Raging Pace sliders: Melee Range (25) and Far Range (90)",
-        "Raging Pace Skin Scanner (learns new skins)",
-        "Raging Pace: Chance One Shot only when aimed at you",
-        "ESP optimization: Hallucinations, Traps, John Doe and Minions",
     }) do
         addLine(NewBox, "+ " .. line, GREEN)
     end
@@ -3461,8 +3446,6 @@ do
         "Auto Fried Chicken",
         "Auto Void Rush",
         "Auto Wall Grab",
-        "Old Chance options (Perfect Shot, One Shot Time, Aim Speed, One Shot Lead, One Shot Range, Turn Anticipation)",
-        "Raging Pace Triggers, From Far, Capture and Extra IDs options (now built in)",
     }) do
         addLine(RemovedBox, "- " .. line, RED)
     end
@@ -7003,6 +6986,408 @@ ESPMain:AddToggle("ESPGifts", {
     })
 end)()
 
+-- [ESP] Azure Garden: plantas de Azure (Seeker Bulb 30 studs, Stigmatize Vine 20 studs)
+;(function()
+local Kinds = {
+    {key = "groundbulb", label = "Seeker Bulb", radius = 30},
+    {key = "vine", label = "Stigmatize Vine", radius = 20},
+}
+
+local Settings = {
+    Enabled = false,
+    ShowRange = true,
+    Color = Color3.fromRGB(180, 80, 255),
+}
+
+-- cada planta aparece dos veces (el objeto del jugador y su "Model"):
+-- si estan a menos de esta distancia se marca solo una
+local SAME_PLANT_DISTANCE = 4
+
+--==================================================
+-- DETECCION (indexada una vez + objetos nuevos)
+--==================================================
+
+local tracked = {}   -- objeto -> tipo
+local objects = {}   -- objeto -> adornos
+local kindCache = {}
+local connection
+local generation = 0
+
+local function kindOf(name)
+    local cached = kindCache[name]
+
+    if cached == nil then
+        local lower = string.lower(name)
+        cached = false
+
+        for _, kind in ipairs(Kinds) do
+            if string.find(lower, kind.key, 1, true) then
+                cached = kind
+                break
+            end
+        end
+
+        kindCache[name] = cached
+    end
+
+    return cached
+end
+
+local function ingameFolder()
+    local map = Workspace:FindFirstChild("Map")
+
+    return map and map:FindFirstChild("Ingame")
+end
+
+local function consider(object)
+    if tracked[object] then
+        return
+    end
+
+    local kind = kindOf(object.Name)
+
+    if not kind or not (object:IsA("Model") or object:IsA("BasePart")) then
+        return
+    end
+
+    -- un personaje (ej: el killer Azure) nunca es una planta
+    if object:IsA("Model") and object:FindFirstChildOfClass("Humanoid") then
+        return
+    end
+
+    -- las plantas estan directamente dentro de Map.Ingame
+    local ingame = ingameFolder()
+
+    if ingame and object.Parent == ingame then
+        tracked[object] = kind
+    end
+end
+
+local function index()
+    local ingame = ingameFolder()
+
+    for _, object in ipairs(ingame and ingame:GetChildren() or {}) do
+        consider(object)
+    end
+end
+
+--==================================================
+-- ADORNOS
+--==================================================
+
+local function remove(object)
+    local data = objects[object]
+
+    if data then
+        for _, key in ipairs({"Highlight", "Billboard", "Ring"}) do
+            if data[key] then
+                pcall(function() data[key]:Destroy() end)
+            end
+        end
+
+        objects[object] = nil
+    end
+end
+
+local function stop()
+    if connection then
+        connection:Disconnect()
+        connection = nil
+    end
+
+    for object in pairs(objects) do
+        remove(object)
+    end
+
+    table.clear(tracked)
+end
+
+local function rootOf(object)
+    if object:IsA("BasePart") then
+        return object
+    end
+
+    return object.PrimaryPart or object:FindFirstChildWhichIsA("BasePart", true)
+end
+
+local function build(object)
+    local root = rootOf(object)
+
+    if not root then
+        return nil
+    end
+
+    remove(object)
+
+    local highlight = Instance.new("Highlight")
+    highlight.Name = "AzureESPHighlight"
+    highlight.FillTransparency = 0.75
+    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    highlight.Adornee = object
+    highlight.Archivable = false
+    highlight.Parent = object
+
+    local billboard = Instance.new("BillboardGui")
+    billboard.Name = "AzureESPLabel"
+    billboard.Adornee = root
+    billboard.AlwaysOnTop = true
+    billboard.Size = UDim2.fromOffset(200, 50)
+    billboard.StudsOffset = Vector3.new(0, 3, 0)
+    billboard.MaxDistance = math.huge
+    billboard.Archivable = false
+    billboard.Parent = root
+
+    local label = Instance.new("TextLabel")
+    label.BackgroundTransparency = 1
+    label.Size = UDim2.fromScale(1, 1)
+    label.Font = Enum.Font.GothamBold
+    label.TextStrokeTransparency = 0.4
+    label.Archivable = false
+    label.Parent = billboard
+
+    local data = {
+        Highlight = highlight,
+        Billboard = billboard,
+        Label = label,
+        Root = root,
+        LastText = "",
+    }
+
+    objects[object] = data
+
+    return data
+end
+
+-- suelo debajo de la planta (una vez, y de nuevo solo si se mueve)
+local function groundPosition(data)
+    local position = data.Root.Position
+
+    if data.GroundFor and (position - data.GroundFor).Magnitude < 1 then
+        return data.Ground
+    end
+
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Exclude
+
+    local ignore = {}
+    local players = Workspace:FindFirstChild("Players")
+
+    if players then
+        ignore[#ignore + 1] = players
+    end
+
+    if LocalPlayer.Character then
+        ignore[#ignore + 1] = LocalPlayer.Character
+    end
+
+    if data.Root.Parent then
+        ignore[#ignore + 1] = data.Root.Parent
+    end
+
+    params.FilterDescendantsInstances = ignore
+
+    local hit = Workspace:Raycast(position + Vector3.new(0, 1, 0),
+        Vector3.new(0, -40, 0), params)
+
+    data.GroundFor = position
+    data.Ground = hit and hit.Position.Y
+        or (position.Y - data.Root.Size.Y / 2)
+
+    return data.Ground
+end
+
+-- circulo con relleno pegado al piso: una pieza plana, no un adorno
+local function updateRing(data, kind)
+    if not Settings.ShowRange then
+        if data.Ring then
+            data.Ring:Destroy()
+            data.Ring = nil
+        end
+
+        return
+    end
+
+    if not (data.Ring and data.Ring.Parent) then
+        local ring = Instance.new("Part")
+        ring.Name = "AzureESPRange"
+        ring.Shape = Enum.PartType.Cylinder
+        ring.Anchored = true
+        ring.CanCollide = false
+        ring.CanTouch = false
+        ring.CanQuery = false
+        ring.CastShadow = false
+        ring.Material = Enum.Material.SmoothPlastic
+        ring.Transparency = 0.75
+        ring.Size = Vector3.new(0.1, kind.radius * 2, kind.radius * 2)
+        ring.Archivable = false
+        ring.Parent = Workspace.CurrentCamera or Workspace
+        data.Ring = ring
+        data.RingColor = nil
+    end
+
+    local position = data.Root.Position
+    local y = groundPosition(data) + 0.08
+
+    -- el cilindro de Roblox va acostado sobre el eje X: se gira para
+    -- que quede plano
+    data.Ring.CFrame = CFrame.new(position.X, y, position.Z)
+        * CFrame.Angles(0, 0, math.pi / 2)
+
+    if data.RingColor ~= Settings.Color then
+        data.RingColor = Settings.Color
+        data.Ring.Color = Settings.Color
+    end
+end
+
+local function update(object, kind, myRoot)
+    local data = objects[object]
+
+    if not (data and data.Highlight.Parent and data.Billboard.Parent
+        and data.Root.Parent) then
+        data = build(object)
+
+        if not data then
+            return
+        end
+    end
+
+    local text = kind.label
+
+    if ESPSettings.ShowDistance and myRoot then
+        text = text .. "\n[" .. math.floor(
+            (data.Root.Position - myRoot.Position).Magnitude) .. "m]"
+    end
+
+    if text ~= data.LastText then
+        data.LastText = text
+        data.Label.Text = text
+    end
+
+    if data.Color ~= Settings.Color then
+        data.Color = Settings.Color
+        data.Highlight.FillColor = Settings.Color
+        data.Highlight.OutlineColor = Settings.Color
+        data.Label.TextColor3 = Settings.Color
+    end
+
+    if data.Highlight.Enabled ~= ESPSettings.Highlight then
+        data.Highlight.Enabled = ESPSettings.Highlight
+    end
+
+    if data.Label.TextSize ~= ESPSettings.TextSize then
+        data.Label.TextSize = ESPSettings.TextSize
+    end
+
+    updateRing(data, kind)
+end
+
+-- la misma planta viene como objeto del jugador y como "...Model":
+-- se deja solo el "Model" (o el primero si no hay)
+local function duplicates()
+    local skip = {}
+    local list = {}
+
+    for object, kind in pairs(tracked) do
+        local root = rootOf(object)
+
+        if root then
+            list[#list + 1] = {
+                object = object, kind = kind, position = root.Position,
+                isModel = string.find(string.lower(object.Name), "model", 1, true) ~= nil,
+            }
+        end
+    end
+
+    for i = 1, #list do
+        for j = i + 1, #list do
+            local a, b = list[i], list[j]
+
+            if a.kind == b.kind
+                and (a.position - b.position).Magnitude <= SAME_PLANT_DISTANCE then
+                if a.isModel and not b.isModel then
+                    skip[b.object] = true
+                elseif b.isModel and not a.isModel then
+                    skip[a.object] = true
+                elseif not skip[a.object] then
+                    skip[b.object] = true
+                end
+            end
+        end
+    end
+
+    return skip
+end
+
+local function tick()
+    local character = LocalPlayer.Character
+    local myRoot = character and character:FindFirstChild("HumanoidRootPart")
+
+    for object in pairs(tracked) do
+        if not object:IsDescendantOf(Workspace) then
+            tracked[object] = nil
+        end
+    end
+
+    local skip = duplicates()
+
+    for object, kind in pairs(tracked) do
+        if skip[object] then
+            remove(object)
+        else
+            update(object, kind, myRoot)
+        end
+    end
+
+    for object in pairs(objects) do
+        if not tracked[object] then
+            remove(object)
+        end
+    end
+end
+
+local function setEnabled(value)
+    Settings.Enabled = value
+    generation = generation + 1
+    stop()
+
+    if not value then
+        return
+    end
+
+    local mine = generation
+
+    index()
+    connection = Workspace.DescendantAdded:Connect(consider)
+
+    task.spawn(function()
+        while Settings.Enabled and generation == mine do
+            pcall(tick)
+            task.wait(0.4)
+        end
+    end)
+end
+
+
+ESPMain:AddToggle("ESPAzureGarden", {
+    Text = "[ESP] Azure Garden",
+    Tooltip = "Azure's plants: Seeker Bulb (30 studs) and Stigmatize Vine (20 studs).",
+    Default = false,
+    Callback = setEnabled,
+})
+
+ESPSettings.SetAzureColor = function(Value)
+    Settings.Color = Value
+end
+
+pcall(function()
+    Library:OnUnload(function()
+        Settings.Enabled = false
+        generation = generation + 1
+        stop()
+    end)
+end)
+end)()
+
 ESPMain:AddSlider("EventScanRate", {
     Text = "Scan Rate (s)",
     Tooltip = "Backup scan. New gifts are detected instantly by event.",
@@ -7170,6 +7555,8 @@ for _, item in ipairs({
         Color3.fromRGB(255, 160, 40), "SetTrapColor"},
     {"Color Traps [John Doe]", "ESPJohnDoeColor",
         Color3.fromRGB(0, 0, 0), "SetJohnColor"},
+    {"Color [Azure Garden]", "ESPAzureColor",
+        Color3.fromRGB(180, 80, 255), "SetAzureColor"},
 }) do
     pcall(function()
         ESPStyle:AddLabel(item[1]):AddColorPicker(item[2], {
