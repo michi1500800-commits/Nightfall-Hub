@@ -7030,7 +7030,7 @@ ESPMain:AddToggle("ESPGifts", {
         Name = "ESPJohnDoe",
         Color = Color3.fromRGB(0, 0, 0),
         Words = {"digital footprint", "digitalfootprint", "digital_footprint"},
-        FolderSuffix = {"shadows", "johndoetrail"},
+        FolderSuffix = {"shadows"},
         ScanWorkspace = true,
         Label = minionLabel,
     })
