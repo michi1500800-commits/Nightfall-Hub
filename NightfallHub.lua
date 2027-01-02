@@ -6443,6 +6443,7 @@ ESPMain:AddToggle("ESPGifts", {
         local color = cfg.Color
         local tracked = {}      -- objetos encontrados por nombre
         local objects = {}      -- objeto -> sus adornos
+        local pending = {}      -- objetos con nombre correcto esperando que carguen sus piezas
         local connection
         local nameCache = {}
 
@@ -6517,6 +6518,18 @@ ESPMain:AddToggle("ESPGifts", {
                 parent = parent.Parent
             end
 
+            -- filtro de forma (ej: John Doe): se decide con las piezas cargadas
+            if cfg.Accept then
+                local verdict = cfg.Accept(object)
+
+                if verdict == nil then
+                    pending[object] = os.clock()
+                    return
+                elseif not verdict then
+                    return
+                end
+            end
+
             tracked[object] = true
         end
 
@@ -6558,6 +6571,7 @@ ESPMain:AddToggle("ESPGifts", {
             end
 
             table.clear(tracked)
+            table.clear(pending)
         end
 
         local function stop()
@@ -6801,6 +6815,22 @@ ESPMain:AddToggle("ESPGifts", {
                 and character:FindFirstChild("HumanoidRootPart")
             local live = {}
 
+            for object, since in pairs(pending) do
+                if not object.Parent or os.clock() - since > 10 then
+                    pending[object] = nil
+                else
+                    local verdict = cfg.Accept(object)
+
+                    if verdict ~= nil then
+                        pending[object] = nil
+
+                        if verdict then
+                            tracked[object] = true
+                        end
+                    end
+                end
+            end
+
             for object in pairs(tracked) do
                 if isAlive(object) then
                     live[object] = false
@@ -6981,6 +7011,58 @@ ESPMain:AddToggle("ESPGifts", {
         Name = "ESPJohnDoe",
         Color = Color3.fromRGB(0, 0, 0),
         Exact = {shadow = true},
+
+        -- en el mapa de John Doe mucho decorado tambien se llama "shadow":
+        -- la trampa real es un disco plano, oscuro y de tamano moderado
+        Accept = function(object)
+            local parts = {}
+
+            if object:IsA("BasePart") then
+                parts[1] = object
+            end
+
+            for _, descendant in ipairs(object:GetDescendants()) do
+                if descendant:IsA("BasePart") then
+                    parts[#parts + 1] = descendant
+                end
+            end
+
+            if #parts == 0 then
+                return nil -- las piezas aun se estan cargando
+            end
+
+            local size
+
+            if object:IsA("Model") then
+                local _, boxSize = object:GetBoundingBox()
+                size = boxSize
+            else
+                size = object.Size
+            end
+
+            local width = math.max(size.X, size.Z)
+            local narrow = math.min(size.X, size.Z)
+
+            -- plano (poco alto), ni diminuto ni gigante
+            if size.Y > math.max(3, width * 0.3) or narrow < 4 or width > 40 then
+                return false
+            end
+
+            -- color de la pieza mas grande: oscuro
+            local biggest, area = parts[1], 0
+
+            for _, part in ipairs(parts) do
+                local partArea = part.Size.X * part.Size.Z
+
+                if partArea > area then
+                    biggest, area = part, partArea
+                end
+            end
+
+            local color = biggest.Color
+
+            return (color.R + color.G + color.B) / 3 <= 0.35
+        end,
         ScanWorkspace = true,
         Label = minionLabel,
     })
