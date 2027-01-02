@@ -7003,66 +7003,14 @@ ESPMain:AddToggle("ESPGifts", {
         Label = minionLabel,
     })
 
-    -- John Doe: las huellas se llaman exactamente "shadow"
+    -- John Doe: las trampas se llaman "Digital Footprint"
     ESPSettings.SetJohnColor = makeESP({
         Id = "ESPTrapsJohnDoe",
         Text = "ESP [Traps] John Doe",
         Tooltip = "John Doe footprint traps.",
         Name = "ESPJohnDoe",
         Color = Color3.fromRGB(0, 0, 0),
-        Exact = {shadow = true},
-
-        -- en el mapa de John Doe mucho decorado tambien se llama "shadow":
-        -- la trampa real es un disco plano, oscuro y de tamano moderado
-        Accept = function(object)
-            local parts = {}
-
-            if object:IsA("BasePart") then
-                parts[1] = object
-            end
-
-            for _, descendant in ipairs(object:GetDescendants()) do
-                if descendant:IsA("BasePart") then
-                    parts[#parts + 1] = descendant
-                end
-            end
-
-            if #parts == 0 then
-                return nil -- las piezas aun se estan cargando
-            end
-
-            local size
-
-            if object:IsA("Model") then
-                local _, boxSize = object:GetBoundingBox()
-                size = boxSize
-            else
-                size = object.Size
-            end
-
-            local width = math.max(size.X, size.Z)
-            local narrow = math.min(size.X, size.Z)
-
-            -- plano (poco alto), ni diminuto ni gigante
-            if size.Y > math.max(3, width * 0.3) or narrow < 4 or width > 40 then
-                return false
-            end
-
-            -- color de la pieza mas grande: oscuro
-            local biggest, area = parts[1], 0
-
-            for _, part in ipairs(parts) do
-                local partArea = part.Size.X * part.Size.Z
-
-                if partArea > area then
-                    biggest, area = part, partArea
-                end
-            end
-
-            local color = biggest.Color
-
-            return (color.R + color.G + color.B) / 3 <= 0.35
-        end,
+        Words = {"digital footprint", "digitalfootprint", "digital_footprint"},
         ScanWorkspace = true,
         Label = minionLabel,
     })
