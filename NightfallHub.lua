@@ -6501,9 +6501,28 @@ ESPMain:AddToggle("ESPGifts", {
         end
 
         local function consider(object)
-            if tracked[object] or not nameMatches(object.Name)
-                or not validType(object) or not inScope(object) then
+            if tracked[object] or not validType(object) or not inScope(object) then
                 return
+            end
+
+            if not nameMatches(object.Name) then
+                -- objetos dentro de carpetas tipo "<Jugador>Shadows"
+                local folder = object.Parent
+                local hit = false
+
+                if cfg.FolderSuffix and folder and folder:IsA("Folder") then
+                    local lower = string.lower(folder.Name)
+
+                    for _, suffix in ipairs(cfg.FolderSuffix) do
+                        if string.sub(lower, -#suffix) == suffix then
+                            hit = true
+                        end
+                    end
+                end
+
+                if not hit then
+                    return
+                end
             end
 
             -- evita marcar tambien las piezas de adentro
@@ -7011,6 +7030,7 @@ ESPMain:AddToggle("ESPGifts", {
         Name = "ESPJohnDoe",
         Color = Color3.fromRGB(0, 0, 0),
         Words = {"digital footprint", "digitalfootprint", "digital_footprint"},
+        FolderSuffix = {"shadows", "johndoetrail"},
         ScanWorkspace = true,
         Label = minionLabel,
     })
